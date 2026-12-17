@@ -20,7 +20,36 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    # Detect whether a PR changes anything beyond documentation.
+    # A skipped audit job is reported as successful by GitHub, so the
+    # required "audit" check will not remain pending for docs-only PRs.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Detect non-documentation changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!**/*.mdx'
+              - '!**/*.markdown'
+              - '!docs/**'
+              - '!**/docs/**'
+
   audit:
+    needs: changes
+    # For push/manual runs, changes is skipped and the audit still runs.
+    # For PRs, audit only when a non-documentation file changed.
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request' ||
+       needs.changes.outputs.code_changed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
