@@ -1,0 +1,75 @@
+name: Audit Homebrew Casks
+
+concurrency:
+  group: cask-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - "Casks/**"
+      - "scripts/**"
+      - "test/**"
+      - "metadata/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    # Detect whether a PR changes anything beyond documentation.
+    # A skipped audit job is reported as successful by GitHub, so the
+    # required "audit" check will not remain pending for docs-only PRs.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Detect non-documentation changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!**/*.mdx'
+              - '!**/*.markdown'
+              - '!docs/**'
+              - '!**/docs/**'
+
+  audit:
+    needs: changes
+    # For push/manual runs, changes is skipped and the audit still runs.
+    # For PRs, audit only when a non-documentation file changed.
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request' ||
+       needs.changes.outputs.code_changed == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Check Ruby syntax
+        run: |
+          ruby -c scripts/update-casks.rb
+          ruby -c scripts/audit-casks.rb
+          ruby -c test/audit-casks_test.rb
+          for file in Casks/*.rb; do ruby -c "$file"; done
+
+      - name: Test parser behavior
+        run: ruby test/audit-casks_test.rb
+
+      - name: Verify GitHub release assets and SHA-256
+        run: ruby scripts/audit-casks.rb

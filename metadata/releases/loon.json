@@ -1,0 +1,10 @@
+{
+  "upstream": "https://github.com/Loon0x00/Loon4Mac/releases/tag/0.6.0(1030)",
+  "tag": "0.6.0(1030)",
+  "channel": "beta",
+  "prerelease": false,
+  "published_at": "2026-12-14T15:11:13Z",
+  "asset": "Loon-0.6.0-beta-1030.dmg",
+  "url": "https://github.com/Loon0x00/Loon4Mac/releases/download/0.6.0%281030%29/Loon-0.6.0-beta-1030.dmg",
+  "sha256": "8af2267210e31ce86ffe4eff321f19a83819bc8b76014000975d6209873426c7"
+}

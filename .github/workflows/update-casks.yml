@@ -1,0 +1,76 @@
+name: Update upstream releases
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # Only changes to the updater itself should immediately rerun the matrix.
+    # Cask/metadata changes from generated PR merges are already the result of
+    # an update and do not need to trigger another full upstream check.
+    paths:
+      - ".github/workflows/update-casks.yml"
+      - "scripts/update-casks.rb"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update ${{ matrix.app }}
+    concurrency:
+      group: upstream-update-${{ matrix.app }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - reza
+          - loon
+          - nagram-macos
+          - lx-music
+          - opensurge
+    steps:
+      - name: Check out tap
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Check Ruby syntax
+        run: |
+          ruby -c scripts/update-casks.rb
+          for file in Casks/*.rb; do ruby -c "$file"; done
+
+      - name: Update release metadata
+        env:
+          APP: ${{ matrix.app }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ruby scripts/update-casks.rb
+
+      - name: Create app-specific pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.TAP_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          branch: automation/update-${{ matrix.app }}
+          delete-branch: true
+          commit-message: "chore(${{ matrix.app }}): update upstream release"
+          title: "Update ${{ matrix.app }} release"
+          body: |
+            Automated release check for ${{ matrix.app }}.
+
+            - Release metadata is read from the upstream GitHub Releases API.
+            - Assets must expose a SHA-256 digest.
+            - Reza updates are cross-checked against upstream SHA256SUMS.txt.
+            - Nagram macOS releases are tracked as a Casks.
+
+            Review the diff and checks before merging.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        id: cpr

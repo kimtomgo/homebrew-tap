@@ -1,0 +1,10 @@
+{
+  "upstream": "https://github.com/lyswhut/lx-music-desktop/releases/tag/v2.12.7",
+  "tag": "v2.12.7",
+  "channel": "stable",
+  "prerelease": false,
+  "published_at": "2026-11-28T04:41:06Z",
+  "asset": "lx-music-desktop-2.12.7-arm64.dmg",
+  "url": "https://github.com/lyswhut/lx-music-desktop/releases/download/v2.12.7/lx-music-desktop-2.12.7-arm64.dmg",
+  "sha256": "410fd4abd3a2f8fbabfe1dc31ca802b53fca50b65d4e78ce9ca4cbe6b04dad3d"
+}

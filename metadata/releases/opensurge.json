@@ -1,0 +1,21 @@
+{
+  "upstream": "https://github.com/YTwsy/OpenSurge-for-Mac/releases/tag/v0.3.3",
+  "tag": "v0.3.3",
+  "channel": "stable",
+  "prerelease": false,
+  "published_at": "2026-11-04T14:58:18Z",
+  "assets": [
+    {
+      "architecture": "arm",
+      "name": "OpenSurge-for-Mac-0.3.3-arm64-unsigned.pkg",
+      "url": "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v0.3.3/OpenSurge-for-Mac-0.3.3-arm64-unsigned.pkg",
+      "sha256": "f7a2d2dd7f215dbb0e7ed7cbce3d10f0db99d5b27b7dfa441fc05e1c3d1da9d3"
+    },
+    {
+      "architecture": "intel",
+      "name": "OpenSurge-for-Mac-0.3.3-x86_64-unsigned.pkg",
+      "url": "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v0.3.3/OpenSurge-for-Mac-0.3.3-x86_64-unsigned.pkg",
+      "sha256": "1c6aebf737b89400d33c8eea846575535cd85579a3e76eac622850a8e9d2c0ea"
+    }
+  ]
+}
