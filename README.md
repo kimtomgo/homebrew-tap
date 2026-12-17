@@ -28,9 +28,9 @@ GitHub Actions checks upstream releases every six hours and on manual dispatch.
 Each app has its own update branch and pull request. Pull requests are checked
 and automatically Squash-merged after the required checks pass.
 
-The audit workflow runs Homebrew's native strict, online Cask audit on an Ubuntu runner,
-then runs this tap's asset-integrity check. The latter scans every Ruby Cask in
-`Casks/`, downloads supported GitHub Release assets, and verifies SHA-256.
+The audit workflow runs Ruby syntax checks and this tap's asset-integrity check.
+The latter scans every Ruby Cask in `Casks/`, downloads supported GitHub Release
+assets, and verifies SHA-256.
 
 The custom asset checker is intentionally **not** a general Homebrew Cask DSL
 parser. It currently supports:
@@ -45,8 +45,6 @@ parser. It currently supports:
 Other URL/SHA layouts, URL options, dynamic expressions, `:no_check`, and
 non-GitHub release hosts are rejected rather than assumed safe. Extend the
 checker and add coverage before introducing a Cask that uses another layout.
-Homebrew's native audit independently validates the Cask DSL and conventions;
-it does not replace downloading and hashing the actual release assets.
 
 For pull-request checks to run when automation opens a PR, configure a
 repository Actions secret named `TAP_PR_TOKEN` with a fine-grained token that
@@ -63,6 +61,5 @@ before a publisher identity can be pinned as trusted.
 ```sh
 ruby -c scripts/update-casks.rb
 ruby -c scripts/audit-casks.rb
-brew audit --strict --online --cask ./Casks/*.rb
 ruby scripts/audit-casks.rb
 ```
