@@ -164,6 +164,7 @@ def validate_redirect_url!(url, cask)
          uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? && uri.port == 443
     fail!("#{cask}: unsafe redirect destination: #{url}")
   end
+  uri
 rescue URI::InvalidURIError => e
   fail!("#{cask}: invalid redirect URL: #{e.message}")
 end
