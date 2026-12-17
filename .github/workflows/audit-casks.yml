@@ -32,9 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Check out tap
-        uses: actions/checkout@v4
-
       - name: Set up Homebrew with Cask support
         uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
         with:
@@ -45,13 +42,6 @@ jobs:
         run: |
           ruby -c scripts/update-casks.rb
           for file in Casks/*.rb; do ruby -c "$file"; done
-
-      - name: Register checked-out tap locally
-        run: |
-          TAP_DIR="$(brew --repository)/Library/Taps/kimtomgo/homebrew-tap"
-          mkdir -p "$(dirname "$TAP_DIR")"
-          ln -s "$GITHUB_WORKSPACE" "$TAP_DIR"
-          brew trust kimtomgo/tap
 
       - name: Audit Casks
         run: |
