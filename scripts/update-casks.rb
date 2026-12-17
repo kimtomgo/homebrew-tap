@@ -85,17 +85,17 @@ when "reza"
 
       on_arm do
         url "#{arm.fetch("browser_download_url")}"
-        app "Reza.app"
       end
 
       on_intel do
         url "#{intel.fetch("browser_download_url")}"
-        app "Reza.app"
       end
 
       name "Reza"
       desc "Telegram client for macOS"
       homepage "https://github.com/RegramDev/Regram-macos"
+
+      app "Reza.app"
 
       auto_updates true
     end
