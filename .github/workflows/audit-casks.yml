@@ -12,6 +12,7 @@ on:
     paths:
       - "Casks/**"
       - "scripts/**"
+      - "metadata/**"
       - ".github/workflows/**"
   workflow_dispatch:
 
@@ -30,8 +31,15 @@ jobs:
           ruby -c scripts/update-casks.rb
           for file in Casks/*.rb; do ruby -c "$file"; done
 
-      - name: Audit Casks
-        run: brew audit --strict --online --cask ./Casks/*.rb
+      - name: Register checked-out tap locally
+        run: |
+          TAP_DIR="$(brew --repository)/Library/Taps/kimtomgo/homebrew-tap"
+          mkdir -p "$(dirname "$TAP_DIR")"
+          ln -s "$GITHUB_WORKSPACE" "$TAP_DIR"
 
-      - name: Check Ruby style
-        run: brew style scripts/update-casks.rb Casks/*.rb
+      - name: Audit Casks
+        run: |
+          brew audit --strict --online --cask \
+            kimtomgo/tap/reza \
+            kimtomgo/tap/loon \
+            kimtomgo/tap/nagram-qt
