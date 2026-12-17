@@ -67,6 +67,13 @@ def get_json(url)
 end
 
 def download_text(url)
+  uri = URI(url)
+  unless uri.scheme == "https" && uri.host == "github.com" && uri.port == 443 &&
+         uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? &&
+         uri.path.match?(%r{\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[A-Za-z0-9_.-]+/[A-Za-z0-9_.+-]+\z})
+    raise "Refusing unsafe release manifest URL: #{url}"
+  end
+
   attempts = 0
 
   loop do
@@ -76,7 +83,17 @@ def download_text(url)
         "User-Agent" => "kimtomgo-homebrew-tap",
         open_timeout: 10,
         read_timeout: 30
-      ) { |io| io.read }
+      ) do |io|
+        final_uri = io.base_uri
+        allowed_hosts = %w[github.com release-assets.githubusercontent.com objects.githubusercontent.com github-releases.githubusercontent.com]
+        unless final_uri.scheme == "https" && allowed_hosts.include?(final_uri.host) &&
+               final_uri.port == 443 && final_uri.userinfo.nil?
+          raise "Unsafe release manifest redirect: #{final_uri}"
+        end
+        content = io.read(1_048_577)
+        raise "Release manifest exceeds 1 MiB" if content.bytesize > 1_048_576
+        content
+      end
     rescue OpenURI::HTTPError => e
       status = e.io.status.first.to_i
       raise unless retryable_status?(status) && attempts < 3
