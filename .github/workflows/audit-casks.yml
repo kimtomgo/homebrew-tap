@@ -1,5 +1,9 @@
 name: Audit Homebrew Casks
 
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_SIMULATE_MACOS_ON_LINUX: 1
+
 on:
   pull_request:
     paths:
@@ -25,11 +29,17 @@ concurrency:
 
 jobs:
   audit:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out tap
         uses: actions/checkout@v4
+
+      - name: Set up Homebrew with Cask support
+        uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+        with:
+          core: false
+          cask: true
 
       - name: Check Ruby syntax
         run: |
