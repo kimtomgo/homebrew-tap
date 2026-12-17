@@ -130,4 +130,31 @@ class AuditCasksTest < Minitest::Test
     RUBY
     assert_raises(ArgumentError) { parse_cask(source, "fixture") }
   end
+
+  def test_configurable_architecture_mapping_is_used_for_interpolation
+    body = <<~'RUBY'
+      version "1.0"
+      sha256 arm:   "#{SHA_ARM}",
+             intel: "#{SHA_INTEL}"
+      url "https://github.com/acme/app/releases/download/v#{version}/app-#{arch}.pkg"
+    RUBY
+    body = body.gsub('#{SHA_ARM}', SHA_ARM).gsub('#{SHA_INTEL}', SHA_INTEL)
+    plans = parse_cask(cask(body), "fixture", { "arm" => "arm64", "intel" => "x86_64" })
+    assert plans.any? { |plan| plan[1].end_with?("app-arm64.pkg") }
+    assert plans.any? { |plan| plan[1].end_with?("app-x86_64.pkg") }
+  end
+
+  def test_release_url_rejects_credentials
+    assert_raises(ArgumentError) { github_release_url!("https://user@github.com/acme/app/releases/download/v1/app.dmg", "fixture") }
+  end
+
+  def test_release_url_rejects_custom_port
+    assert_raises(ArgumentError) { github_release_url!("https://github.com:8443/acme/app/releases/download/v1/app.dmg", "fixture") }
+  end
+
+  def test_release_url_rejects_query_and_fragment
+    assert_raises(ArgumentError) { github_release_url!("https://github.com/acme/app/releases/download/v1/app.dmg?x=1", "fixture") }
+    assert_raises(ArgumentError) { github_release_url!("https://github.com/acme/app/releases/download/v1/app.dmg#fragment", "fixture") }
+  end
+
 end
