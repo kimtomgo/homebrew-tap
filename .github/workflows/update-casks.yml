@@ -32,6 +32,7 @@ jobs:
           - loon
           - nagram-macos
           - nagram-linux
+          - lx-music
     steps:
       - name: Check out tap
         uses: actions/checkout@v4
