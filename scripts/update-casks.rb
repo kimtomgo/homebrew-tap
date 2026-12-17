@@ -273,7 +273,7 @@ when "opensurge"
   release = releases("YTwsy/OpenSurge-for-Mac").find do |item|
     !item["prerelease"] && (asset(item, /-arm64-unsigned\.pkg\z/) || asset(item, /-x86_64-unsigned\.pkg\z/))
   end
-  raise "No complete stable OpenSurge release found" unless release
+  raise "No stable OpenSurge release with a supported macOS installer found" unless release
 
   mapping = ARCHITECTURES.fetch("default").merge(ARCHITECTURES.fetch("casks", {}).fetch("opensurge", {}))
   manifest_asset = asset(release, /\ASHA256SUMS\z/)
@@ -306,7 +306,7 @@ when "opensurge"
         sha256 arm:   "#{digests.fetch("arm")}",
                intel: "#{digests.fetch("intel")}"
 
-        url "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v\\#{version}/OpenSurge-for-Mac-\\#{version}-\\#{arch}-unsigned.pkg"
+        url "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v\#{version}/OpenSurge-for-Mac-\#{version}-\#{arch}-unsigned.pkg"
         name "OpenSurge"
         desc "macOS network gateway and proxy control application"
         homepage "https://github.com/YTwsy/OpenSurge-for-Mac"
