@@ -267,7 +267,7 @@ when "lx-music"
       sha256 arm:   "#{digest!(arm)}",
              intel: "#{digest!(intel)}"
 
-      url "https://github.com/lyswhut/lx-music-desktop/releases/download/v#{version}/lx-music-desktop-#{version}-#{arch}.dmg"
+      url "https://github.com/lyswhut/lx-music-desktop/releases/download/v\#{version}/lx-music-desktop-\#{version}-\#{arch}.dmg"
       name "LX Music Assistant Desktop Edition"
       name "洛雪音乐助手桌面版"
       desc "Music app based on Electron & Vue"
