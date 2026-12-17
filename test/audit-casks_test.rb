@@ -174,4 +174,13 @@ class AuditCasksTest < Minitest::Test
     assert_raises(ArgumentError) { validate_redirect_url!("https://user@release-assets.githubusercontent.com/file", "fixture") }
   end
 
+
+  def test_release_url_allows_encoded_parentheses_in_tag
+    assert_nil github_release_url!("https://github.com/acme/app/releases/download/0.6.0%281030%29/app.dmg", "fixture")
+  end
+
+  def test_release_url_rejects_encoded_path_separator
+    assert_raises(ArgumentError) { github_release_url!("https://github.com/acme/app/releases/download/v1%2Fother/app.dmg", "fixture") }
+  end
+
 end
