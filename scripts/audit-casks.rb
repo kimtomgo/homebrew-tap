@@ -110,8 +110,10 @@ def parse_cask(source, cask)
       end
     end
   elsif top_urls.length == 1 && hashes.key?("default")
+    fail!("#{cask}: dynamic URL interpolation is unsupported for a single SHA") if top_urls.first.include?("\\#{")
     plans << [nil, expand_url(top_urls.first, version, nil, cask), hashes.fetch("default")]
-  elsif top_urls.length == 1 && hashes.keys.sort == %w[arm intel] && top_urls.first.include?("\#{arch}")
+  elsif top_urls.length == 1 && hashes.keys.sort == %w[arm intel] &&
+        top_urls.first.include?("\\#{version}") && top_urls.first.include?("\\#{arch}")
     { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
       plans << [arch, expand_url(top_urls.first, version, asset_arch, cask), hashes.fetch(arch)]
     end
