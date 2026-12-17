@@ -22,7 +22,7 @@ jobs:
     concurrency:
       group: upstream-update-${{ matrix.app }}
       cancel-in-progress: true
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
@@ -50,9 +50,6 @@ jobs:
           APP: ${{ matrix.app }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ruby scripts/update-casks.rb
-
-      - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@master
 
       - name: Strictly audit generated Casks
         run: brew audit --strict --online --cask ./Casks/*.rb
