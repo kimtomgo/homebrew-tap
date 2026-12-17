@@ -67,7 +67,7 @@ jobs:
       - name: Create app-specific pull request
         uses: peter-evans/create-pull-request@v7
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.TAP_PR_TOKEN || secrets.GITHUB_TOKEN }}
           branch: automation/update-${{ matrix.app }}
           delete-branch: true
           commit-message: "chore(${{ matrix.app }}): update upstream release"
