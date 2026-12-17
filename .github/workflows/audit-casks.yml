@@ -1,5 +1,9 @@
 name: Audit Homebrew Casks
 
+concurrency:
+  group: cask-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
   push:

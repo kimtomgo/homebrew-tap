@@ -25,12 +25,12 @@ brew install --cask lx-music
 ## Updates and security
 
 GitHub Actions checks upstream releases every six hours and on manual dispatch.
-Each app has its own update branch and pull request. Pull requests are checked
+Each app has its own update branch and pull request. OpenSurge is tracked from its upstream macOS PKG releases, with SHA-256 values cross-checked against GitHub asset digests and the release `SHA256SUMS` manifest. Architecture asset names are configured in `metadata/architectures.json`. Pull requests are checked
 and automatically Squash-merged after the required checks pass.
 
 The audit workflow runs Ruby syntax checks, parser regression tests, and this
 tap's asset-integrity check. The latter scans every Ruby Cask in `Casks/`,
-downloads supported GitHub Release assets, and verifies SHA-256.
+downloads supported GitHub Release assets, restricts URL authorities and HTTPS redirects, caps downloaded assets at 1 GiB, and verifies SHA-256.
 
 The custom asset checker is intentionally **not** a general Homebrew Cask DSL
 parser. It currently supports:
@@ -39,7 +39,7 @@ parser. It currently supports:
 - A single `on_arm` or `on_intel` block with one URL and one literal SHA-256.
 - Both `on_arm` and `on_intel` blocks with their matching architecture SHA-256 values.
 - One URL using `#{version}` and `#{arch}` interpolation with ARM/Intel SHA-256
-  values (the architecture asset names are expanded as `arm64` and `x64`).
+  values (the architecture asset names are expanded using `metadata/architectures.json` (with per-Cask overrides)).
 
 Single-architecture Casks are supported; a Cask does not need to publish both
 ARM and Intel assets. Unknown URL-bearing blocks, mismatched URL/SHA layouts,

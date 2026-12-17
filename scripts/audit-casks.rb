@@ -2,11 +2,26 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "open3"
 require "tmpdir"
 require "uri"
 
 ROOT = File.expand_path("..", __dir__)
+ARCHITECTURES_PATH = File.join(ROOT, "metadata", "architectures.json")
+MAX_ASSET_SIZE = 1_073_741_824
+REDIRECT_HOSTS = %w[github.com release-assets.githubusercontent.com objects.githubusercontent.com github-releases.githubusercontent.com].freeze
+
+def architecture_mapping(cask)
+  config = JSON.parse(File.read(ARCHITECTURES_PATH))
+  mapping = config.fetch("default").merge(config.fetch("casks", {}).fetch(cask, {}))
+  unless mapping.keys.sort == %w[arm intel] && mapping.values.all? { |value| value.is_a?(String) && value.match?(/\A[a-zA-Z0-9._-]+\z/) } && mapping.values.uniq.length == 2
+    fail!("#{cask}: invalid architecture mapping in metadata/architectures.json")
+  end
+  mapping
+rescue JSON::ParserError, KeyError => e
+  fail!("Invalid architecture mapping: #{e.message}")
+end
 
 def fail!(message)
   raise ArgumentError, message
@@ -15,7 +30,7 @@ end
 # A deliberately small parser for the URL/SHA subset used by this tap.
 # It is not a general Homebrew Cask DSL parser. Unknown URL-bearing blocks
 # and unsupported declarations are rejected rather than guessed.
-def parse_cask(source, cask)
+def parse_cask(source, cask, arch_mapping = architecture_mapping(cask))
   lines = source.lines
   stack = []
   version_values = []
@@ -114,7 +129,7 @@ def parse_cask(source, cask)
     plans << [nil, expand_url(top_urls.first, version, nil, cask), hashes.fetch("default")]
   elsif top_urls.length == 1 && hashes.keys.sort == %w[arm intel] &&
         top_urls.first.include?("\#{version}") && top_urls.first.include?("\#{arch}")
-    { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
+    arch_mapping.each do |arch, asset_arch|
       plans << [arch, expand_url(top_urls.first, version, asset_arch, cask), hashes.fetch(arch)]
     end
   else
@@ -134,12 +149,24 @@ end
 
 def github_release_url!(url, cask)
   uri = URI(url)
-  unless uri.scheme == "https" && uri.host == "github.com" &&
-         uri.path.match?(%r{\A/[^/]+/[^/]+/releases/download/[^/]+/[^/]+\z})
-    fail!("#{cask}: asset URL is not a GitHub Releases download URL: #{url}")
+  unless uri.scheme == "https" && uri.host == "github.com" && uri.port == 443 &&
+         uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? &&
+         URI::DEFAULT_PARSER.unescape(uri.path).match?(%r{\A/[A-Za-z0-9_.()-]+/[A-Za-z0-9_.()-]+/releases/download/[A-Za-z0-9_.()-]+/[A-Za-z0-9_.()+-]+\z})
+    fail!("#{cask}: asset URL must be a clean HTTPS GitHub Releases URL without credentials, custom ports, query, or fragment")
   end
 rescue URI::InvalidURIError => e
   fail!("#{cask}: invalid asset URL: #{e.message}")
+end
+
+def validate_redirect_url!(url, cask)
+  uri = URI(url)
+  unless uri.scheme == "https" && REDIRECT_HOSTS.include?(uri.host) &&
+         uri.userinfo.nil? && uri.fragment.nil? && uri.port == 443
+    fail!("#{cask}: unsafe redirect destination: #{url}")
+  end
+  uri
+rescue URI::InvalidURIError => e
+  fail!("#{cask}: invalid redirect URL: #{e.message}")
 end
 
 def verify_asset!(cask, url, expected)
@@ -150,10 +177,15 @@ def verify_asset!(cask, url, expected)
     file = File.join(dir, "asset")
     stdout, stderr, status = Open3.capture3(
       "curl", "--fail", "--location", "--silent", "--show-error",
+      "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "5",
       "--retry", "3", "--retry-all-errors", "--connect-timeout", "20",
-      "--max-time", "900", "--output", file, url
+      "--max-time", "900", "--max-filesize", MAX_ASSET_SIZE.to_s,
+      "--output", file, "--write-out", "%{url_effective}", url
     )
-    fail!("#{cask}: asset download failed: #{stderr.strip} #{stdout.strip}") unless status.success?
+    fail!("#{cask}: asset download failed: #{stderr.strip}") unless status.success?
+    validate_redirect_url!(stdout.strip, cask)
+    size = File.size(file)
+    fail!("#{cask}: asset exceeds #{MAX_ASSET_SIZE} bytes") if size > MAX_ASSET_SIZE
     actual = Digest::SHA256.file(file).hexdigest
     fail!("#{cask}: SHA-256 mismatch (expected #{expected}, got #{actual})") unless actual == expected.downcase
     puts "PASS #{cask}: SHA-256 #{actual}"

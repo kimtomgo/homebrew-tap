@@ -6,11 +6,13 @@ require "net/http"
 require "uri"
 require "open-uri"
 require "fileutils"
+require "shellwords"
 
 OWNER = "kimtomgo"
 REPO = "homebrew-tap"
 APP = ENV.fetch("APP")
 API = "https://api.github.com/repos"
+ARCHITECTURES = JSON.parse(File.read("metadata/architectures.json"))
 
 def retryable_status?(status)
   [429, 500, 502, 503, 504].include?(status.to_i)
@@ -65,6 +67,13 @@ def get_json(url)
 end
 
 def download_text(url)
+  uri = URI(url)
+  unless uri.scheme == "https" && uri.host == "github.com" && uri.port == 443 &&
+         uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? &&
+         uri.path.match?(%r{\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[A-Za-z0-9_.-]+/[A-Za-z0-9_.+-]+\z})
+    raise "Refusing unsafe release manifest URL: #{url}"
+  end
+
   attempts = 0
 
   loop do
@@ -74,7 +83,17 @@ def download_text(url)
         "User-Agent" => "kimtomgo-homebrew-tap",
         open_timeout: 10,
         read_timeout: 30
-      ) { |io| io.read }
+      ) do |io|
+        final_uri = io.base_uri
+        allowed_hosts = %w[github.com release-assets.githubusercontent.com objects.githubusercontent.com github-releases.githubusercontent.com]
+        unless final_uri.scheme == "https" && allowed_hosts.include?(final_uri.host) &&
+               final_uri.port == 443 && final_uri.userinfo.nil?
+          raise "Unsafe release manifest redirect: #{final_uri}"
+        end
+        content = io.read(1_048_577)
+        raise "Release manifest exceeds 1 MiB" if content.bytesize > 1_048_576
+        content
+      end
     rescue OpenURI::HTTPError => e
       status = e.io.status.first.to_i
       raise unless retryable_status?(status) && attempts < 3
@@ -249,6 +268,85 @@ when "nagram-macos"
   changed = write("Casks/nagram-qt.rb", content)
   channel = release_channel(release, item)
   changed = write_release_metadata("nagram-macos", release, item, channel) || changed
+
+when "opensurge"
+  release = releases("YTwsy/OpenSurge-for-Mac").find do |item|
+    !item["prerelease"] && (asset(item, /-arm64-unsigned\.pkg\z/) || asset(item, /-x86_64-unsigned\.pkg\z/))
+  end
+  raise "No complete stable OpenSurge release found" unless release
+
+  mapping = ARCHITECTURES.fetch("default").merge(ARCHITECTURES.fetch("casks", {}).fetch("opensurge", {}))
+  manifest_asset = asset(release, /\ASHA256SUMS\z/)
+  raise "OpenSurge release is missing SHA256SUMS" unless manifest_asset
+  manifest = download_text(manifest_asset.fetch("browser_download_url"))
+  candidates = {
+    "arm" => asset(release, /-arm64-unsigned\.pkg\z/),
+    "intel" => asset(release, /-x86_64-unsigned\.pkg\z/)
+  }
+  available = candidates.select { |_arch, item| item }
+  raise "OpenSurge release has no supported installer assets" if available.empty?
+
+  digests = available.to_h do |arch, item|
+    expected = manifest.lines.filter_map do |line|
+      match = line.match(/\A([0-9a-f]{64})\s+\*?(.+?)\s*\z/i)
+      match[1].downcase if match && match[2] == item.fetch("name")
+    end.first
+    raise "SHA256SUMS missing #{item.fetch('name')}" unless expected
+    actual = digest!(item)
+    raise "GitHub digest disagrees with SHA256SUMS for #{item.fetch('name')}" unless expected == actual
+    [arch, actual]
+  end
+  version = release.fetch("tag_name").delete_prefix("v")
+  if available.length == 2
+    content = <<~RUBY
+      cask "opensurge" do
+        arch arm: "#{mapping.fetch("arm")}", intel: "#{mapping.fetch("intel")}"
+
+        version "#{version}"
+        sha256 arm:   "#{digests.fetch("arm")}",
+               intel: "#{digests.fetch("intel")}"
+
+        url "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v\\#{version}/OpenSurge-for-Mac-\\#{version}-\\#{arch}-unsigned.pkg"
+        name "OpenSurge"
+        desc "macOS network gateway and proxy control application"
+        homepage "https://github.com/YTwsy/OpenSurge-for-Mac"
+
+        pkg "OpenSurge-for-Mac-\\#{version}-\\#{arch}-unsigned.pkg"
+
+        depends_on macos: ">= :ventura"
+      end
+    RUBY
+  else
+    arch, item = available.first
+    content = <<~RUBY
+      cask "opensurge" do
+        version "#{version}"
+        sha256 "#{digests.fetch(arch)}"
+
+        on_#{arch} do
+          url "#{item.fetch("browser_download_url")}"
+        end
+
+        name "OpenSurge"
+        desc "macOS network gateway and proxy control application"
+        homepage "https://github.com/YTwsy/OpenSurge-for-Mac"
+
+        pkg "#{item.fetch("name")}"
+
+        depends_on macos: ">= :ventura"
+      end
+    RUBY
+  end
+  changed = write("Casks/opensurge.rb", content)
+  metadata = {
+    upstream: release.fetch("html_url"),
+    tag: release.fetch("tag_name"),
+    channel: "stable",
+    prerelease: release.fetch("prerelease"),
+    published_at: release.fetch("published_at"),
+    assets: available.map { |arch, item| { architecture: arch, name: item.fetch("name"), url: item.fetch("browser_download_url"), sha256: digests.fetch(arch) } }
+  }
+  changed = write("metadata/releases/opensurge.json", JSON.pretty_generate(metadata) + "\n") || changed
 
 when "lx-music"
   release = releases("lyswhut/lx-music-desktop").find do |item|

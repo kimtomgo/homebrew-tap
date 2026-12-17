@@ -33,6 +33,7 @@ jobs:
           - loon
           - nagram-macos
           - lx-music
+          - opensurge
     steps:
       - name: Check out tap
         uses: actions/checkout@v4
