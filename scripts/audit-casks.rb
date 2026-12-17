@@ -9,26 +9,115 @@ require "uri"
 ROOT = File.expand_path("..", __dir__)
 
 def fail!(message)
-  warn "ERROR: #{message}"
-  exit 1
+  raise ArgumentError, message
 end
 
-# This is deliberately a small, fail-closed parser for the URL/SHA subset used
-# by this tap. It is not a general Homebrew Cask DSL parser. New syntax must be
-# implemented explicitly rather than silently ignored.
-def sha256_declarations(source, cask)
-  declarations = source.lines.select { |line| line.match?(/^\s*sha256\b/) }
-  fail!("#{cask}: expected exactly one supported sha256 declaration, found #{declarations.length}") unless declarations.length == 1
+# A deliberately small parser for the URL/SHA subset used by this tap.
+# It is not a general Homebrew Cask DSL parser. Unknown URL-bearing blocks
+# and unsupported declarations are rejected rather than guessed.
+def parse_cask(source, cask)
+  lines = source.lines
+  stack = []
+  version_values = []
+  sha_lines = []
+  top_urls = []
+  arch_urls = {}
+  url_count = 0
+  arch_blocks = []
 
-  arch = {}
-  if (match = source.match(/^\s*sha256\s+arm:\s*"([0-9a-f]{64})"\s*,\s*intel:\s*"([0-9a-f]{64})"\s*$/im))
-    arch = { "arm" => match[1], "intel" => match[2] }
-  elsif (match = source.match(/^\s*sha256\s+"([0-9a-f]{64})"\s*$/i))
-    arch = { "default" => match[1] }
-  else
-    fail!("#{cask}: unsupported sha256 syntax; use one literal SHA-256 or one ARM/Intel pair")
+  lines.each_with_index do |line, index|
+    stripped = line.strip
+    next if stripped.empty? || stripped.start_with?("#")
+
+    if stripped.match?(/\Aurl\b/)
+      url_count += 1
+      match = line.match(/\A\s*url\s+"([^"]+)"\s*\z/)
+      fail!("#{cask}: unsupported or dynamic URL declaration on line #{index + 1}") unless match
+
+      case stack
+      when [:cask]
+        top_urls << match[1]
+      when [:cask, :arm], [:cask, :intel]
+        arch = stack.last
+        fail!("#{cask}: duplicate URL in on_#{arch} block") if arch_urls.key?(arch)
+        arch_urls[arch] = match[1]
+      else
+        fail!("#{cask}: URL inside an unsupported or nested block on line #{index + 1}")
+      end
+      next
+    end
+
+    if stack == [:cask] && stripped.match?(/\Aversion\b/)
+      version_values << line
+    elsif stack == [:cask] && stripped.match?(/\Asha256\b/)
+      sha_lines << [line, index]
+    elsif stripped.match?(/\A(?:version|sha256)\b/) && stack != [:cask]
+      fail!("#{cask}: version/SHA declarations must be at Cask top level")
+    end
+
+    if (match = stripped.match(/\Aon_(arm|intel)\s+do\s*\z/))
+      arch = match[1].to_sym
+      fail!("#{cask}: architecture block must be directly inside the Cask") unless stack == [:cask]
+      fail!("#{cask}: duplicate on_#{arch} block") if arch_blocks.include?(arch)
+      arch_blocks << arch
+      stack << arch
+    elsif stripped.match?(/\A.*\bdo(?:\s*\|.*\|)?\s*\z/)
+      if stack.empty?
+        fail!("#{cask}: expected a Cask block before nested blocks") unless stripped.match?(/\Acask\s+"[^"]+"\s+do\s*\z/)
+        stack << :cask
+      else
+        stack << :unknown
+      end
+    elsif stripped == "end"
+      fail!("#{cask}: unexpected end on line #{index + 1}") if stack.empty?
+      stack.pop
+    end
   end
-  arch
+
+  fail!("#{cask}: unterminated Cask or conditional block") unless stack.empty?
+  fail!("#{cask}: expected exactly one literal version declaration") unless version_values.length == 1
+  version = version_values.first.match(/\A\s*version\s+"([^"]+)"\s*\z/)&.captures&.first
+  fail!("#{cask}: unsupported version syntax") unless version
+  fail!("#{cask}: expected exactly one SHA-256 declaration") unless sha_lines.length == 1
+
+  sha_index = sha_lines.first[1]
+  sha_source = lines[sha_index..].take_while.with_index do |line, offset|
+    offset.zero? || line.match?(/\A\s+(?:intel:|arm:)/)
+  end.join
+  hashes = if (match = sha_source.match(/\A\s*sha256\s+"([0-9a-f]{64})"\s*\z/i))
+    { "default" => match[1].downcase }
+  elsif (match = sha_source.match(/\A\s*sha256\s+arm:\s*"([0-9a-f]{64})"\s*,\s*\n\s*intel:\s*"([0-9a-f]{64})"\s*\z/i))
+    { "arm" => match[1].downcase, "intel" => match[2].downcase }
+  else
+    fail!("#{cask}: unsupported SHA syntax; use one literal SHA or an ARM/Intel pair")
+  end
+
+  plans = []
+  unless arch_urls.empty?
+    fail!("#{cask}: cannot mix architecture URL blocks with a top-level URL") unless top_urls.empty?
+    actual_arches = arch_urls.keys.map(&:to_s).sort
+    if hashes.key?("default")
+      fail!("#{cask}: a single SHA is valid only with exactly one architecture URL block") unless actual_arches.length == 1
+      arch = actual_arches.first
+      plans << [arch, expand_url(arch_urls.fetch(arch.to_sym), version, nil, cask), hashes.fetch("default")]
+    else
+      fail!("#{cask}: URL architecture blocks must exactly match declared architecture SHA values") unless actual_arches == hashes.keys.sort
+      arch_urls.each do |arch, template|
+        plans << [arch.to_s, expand_url(template, version, nil, cask), hashes.fetch(arch.to_s)]
+      end
+    end
+  elsif top_urls.length == 1 && hashes.key?("default")
+    plans << [nil, expand_url(top_urls.first, version, nil, cask), hashes.fetch("default")]
+  elsif top_urls.length == 1 && hashes.keys.sort == %w[arm intel] && top_urls.first.include?("\#{arch}")
+    { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
+      plans << [arch, expand_url(top_urls.first, version, asset_arch, cask), hashes.fetch(arch)]
+    end
+  else
+    fail!("#{cask}: unsupported or ambiguous URL/SHA layout")
+  end
+
+  fail!("#{cask}: parsed URL count does not match declared URL count") unless plans.length == url_count
+  plans
 end
 
 def expand_url(template, version, arch, cask)
@@ -44,6 +133,8 @@ def github_release_url!(url, cask)
          uri.path.match?(%r{\A/[^/]+/[^/]+/releases/download/[^/]+/[^/]+\z})
     fail!("#{cask}: asset URL is not a GitHub Releases download URL: #{url}")
   end
+rescue URI::InvalidURIError => e
+  fail!("#{cask}: invalid asset URL: #{e.message}")
 end
 
 def verify_asset!(cask, url, expected)
@@ -66,53 +157,16 @@ end
 
 def audit_cask(path)
   name = File.basename(path, ".rb")
-  source = File.read(path)
-  version_lines = source.lines.select { |line| line.match?(/^\s*version\b/) }
-  fail!("#{name}: expected exactly one literal version declaration") unless version_lines.length == 1
-  version = version_lines.first.match(/^\s*version\s+"([^"]+)"\s*$/)&.captures&.first
-  fail!("#{name}: unsupported version syntax; use one literal version string") unless version
-
-  hashes = sha256_declarations(source, name)
-  blocks = {}
-  block_matches = source.scan(/^\s*on_(arm|intel) do\s*$(.*?)^\s*end\s*$/m)
-  block_declarations = source.scan(/^\s*on_(?:arm|intel)\s+do\s*$/).length
-  fail!("#{name}: malformed or unsupported architecture URL block") unless block_matches.length == block_declarations
-
-  block_matches.each do |arch, body|
-    fail!("#{name}: duplicate on_#{arch} block") if blocks.key?(arch)
-    urls = body.lines.filter_map { |line| line.match(/^\s*url\s+"([^"]+)"\s*$/)&.captures&.first }
-    url_directives = body.lines.count { |line| line.match?(/^\s*url\b/) }
-    fail!("#{name}: expected exactly one plain URL in on_#{arch} block") unless urls.length == 1 && url_directives == 1
-    blocks[arch] = urls.first
-  end
-
-  without_arch_blocks = source.gsub(/^\s*on_(?:arm|intel) do\s*$(.*?)^\s*end\s*$/m, "")
-  top_urls = without_arch_blocks.lines.filter_map do |line|
-    line.match(/^\s*url\s+"([^"]+)"\s*$/)&.captures&.first
-  end
-  total_url_directives = source.lines.count { |line| line.match?(/^\s*url\b/) }
-  parsed_url_count = top_urls.length + blocks.length
-  fail!("#{name}: unsupported URL syntax or unparsed URL declaration") unless total_url_directives == parsed_url_count
-
-  if !blocks.empty?
-    fail!("#{name}: cannot mix architecture URL blocks with a top-level URL") unless top_urls.empty?
-    fail!("#{name}: architecture URL blocks and SHA declarations do not match") unless blocks.keys.sort == hashes.keys.sort
-    blocks.each do |arch, template|
-      verify_asset!("#{name} (#{arch})", expand_url(template, version, nil, name), hashes.fetch(arch))
-    end
-  elsif hashes.key?("default") && top_urls.length == 1
-    verify_asset!(name, expand_url(top_urls.first, version, nil, name), hashes.fetch("default"))
-  elsif hashes.keys.sort == %w[arm intel] && top_urls.length == 1 && top_urls.first.include?("\#{arch}")
-    { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
-      verify_asset!("#{name} (#{arch})", expand_url(top_urls.first, version, asset_arch, name), hashes.fetch(arch))
-    end
-  else
-    fail!("#{name}: unsupported or ambiguous URL/SHA-256 layout; supported layouts are one plain URL+SHA, matching on_arm/on_intel blocks, or one arch-interpolated URL with ARM/Intel SHA values")
+  parse_cask(File.read(path), name).each do |arch, url, expected|
+    label = arch ? "#{name} (#{arch})" : name
+    verify_asset!(label, url, expected)
   end
 end
 
-cask_paths = Dir[File.join(ROOT, "Casks", "*.rb")].sort
-fail!("No Casks/*.rb files found") if cask_paths.empty?
+if $PROGRAM_NAME == __FILE__
+  cask_paths = Dir[File.join(ROOT, "Casks", "*.rb")].sort
+  fail!("No Casks/*.rb files found") if cask_paths.empty?
 
-cask_paths.each { |path| audit_cask(path) }
-puts "All #{cask_paths.length} Casks passed supported URL/SHA syntax and GitHub release checksum verification."
+  cask_paths.each { |path| audit_cask(path) }
+  puts "All #{cask_paths.length} Casks passed supported URL/SHA syntax and GitHub release checksum verification."
+end
