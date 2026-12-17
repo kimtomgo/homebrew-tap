@@ -164,7 +164,7 @@ class AuditCasksTest < Minitest::Test
   end
 
   def test_redirect_validation_allows_github_asset_hosts
-    assert validate_redirect_url!("https://release-assets.githubusercontent.com/download/file", "fixture")
+    assert validate_redirect_url!("https://release-assets.githubusercontent.com/download/file?token=signed", "fixture")
     assert validate_redirect_url!("https://objects.githubusercontent.com/download/file", "fixture")
   end
 
