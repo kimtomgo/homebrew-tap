@@ -1,0 +1,10 @@
+{
+  "upstream": "https://github.com/NextAlone/Nagram-Qt/releases/tag/v7.5.1.1-beta",
+  "tag": "v7.5.1.1-beta",
+  "channel": "beta",
+  "prerelease": true,
+  "published_at": "2026-12-05T15:54:43Z",
+  "asset": "Nagram-7.5.1.1-beta-macos.dmg",
+  "url": "https://github.com/NextAlone/Nagram-Qt/releases/download/v7.5.1.1-beta/Nagram-7.5.1.1-beta-macos.dmg",
+  "sha256": "1e2f70f9ee958d0303a1c88e36acd37c224657e36c6cd27fef9315aec161e74c"
+}
