@@ -1,0 +1,65 @@
+name: Update upstream releases
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update-casks.yml"
+      - "scripts/**"
+      - "Casks/**"
+      - "metadata/**"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    name: Update ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - reza
+          - loon
+          - nagram-macos
+          - nagram-linux
+    steps:
+      - name: Check out tap
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Update formula metadata
+        env:
+          APP: ${{ matrix.app }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ruby scripts/update-casks.rb
+
+      - name: Create app-specific pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/update-${{ matrix.app }}
+          delete-branch: true
+          commit-message: "chore(${{ matrix.app }}): update upstream release"
+          title: "Update ${{ matrix.app }} release"
+          body: |
+            Automated release check for ${{ matrix.app }}.
+
+            - Release metadata is read from the upstream GitHub Releases API.
+            - Assets must expose a SHA-256 digest.
+            - Reza updates are cross-checked against the upstream SHA256SUMS.txt.
+            - Nagram macOS and Linux artifacts are tracked independently.
+
+            Please review the diff and CI before merging.
+          labels: |
+            automated
+            dependencies
