@@ -7,6 +7,7 @@ on:
     paths:
       - "Casks/**"
       - "scripts/**"
+      - "test/**"
       - "metadata/**"
       - ".github/workflows/**"
   workflow_dispatch:
@@ -31,7 +32,11 @@ jobs:
         run: |
           ruby -c scripts/update-casks.rb
           ruby -c scripts/audit-casks.rb
+          ruby -c test/audit-casks_test.rb
           for file in Casks/*.rb; do ruby -c "$file"; done
+
+      - name: Test parser behavior
+        run: ruby test/audit-casks_test.rb
 
       - name: Verify GitHub release assets and SHA-256
         run: ruby scripts/audit-casks.rb

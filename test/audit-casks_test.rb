@@ -1,0 +1,133 @@
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require_relative "../scripts/audit-casks"
+
+class AuditCasksTest < Minitest::Test
+  SHA_ARM = "a" * 64
+  SHA_INTEL = "b" * 64
+  SHA_ONE = "c" * 64
+
+  def cask(body)
+    "cask \"fixture\" do\n#{body}\nend\n"
+  end
+
+  def test_generic_single_url_and_sha
+    plans = parse_cask(cask(<<~RUBY), "fixture")
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      url "https://github.com/acme/app/releases/download/v1/app.dmg"
+    RUBY
+    assert_equal [[nil, "https://github.com/acme/app/releases/download/v1/app.dmg", SHA_ONE]], plans
+  end
+
+  def test_arm_only_architecture_block_is_supported
+    plans = parse_cask(cask(<<~RUBY), "fixture")
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      on_arm do
+        url "https://github.com/acme/app/releases/download/v1/app-arm64.dmg"
+      end
+    RUBY
+    assert_equal ["arm"], plans.map(&:first)
+    assert_equal SHA_ONE, plans.first.last
+  end
+
+  def test_intel_only_architecture_block_is_supported
+    plans = parse_cask(cask(<<~RUBY), "fixture")
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      on_intel do
+        url "https://github.com/acme/app/releases/download/v1/app-x64.dmg"
+      end
+    RUBY
+    assert_equal ["intel"], plans.map(&:first)
+    assert_equal SHA_ONE, plans.first.last
+  end
+
+  def test_two_architecture_blocks_and_hashes_are_supported
+    plans = parse_cask(cask(<<~RUBY), "fixture")
+      version "1.0"
+      sha256 arm:   "#{SHA_ARM}",
+             intel: "#{SHA_INTEL}"
+      on_arm do
+        url "https://github.com/acme/app/releases/download/v1/app-arm64.dmg"
+      end
+      on_intel do
+        url "https://github.com/acme/app/releases/download/v1/app-x64.dmg"
+      end
+    RUBY
+    assert_equal %w[arm intel], plans.map(&:first).sort
+  end
+
+  def test_arch_interpolated_url_with_two_hashes_is_supported
+    body = <<~'RUBY'
+      version "1.0"
+      sha256 arm:   "#{SHA_ARM}",
+             intel: "#{SHA_INTEL}"
+      url "https://github.com/acme/app/releases/download/v#{version}/app-#{arch}.dmg"
+    RUBY
+    body = body.gsub('#{SHA_ARM}', SHA_ARM).gsub('#{SHA_INTEL}', SHA_INTEL)
+    plans = parse_cask(cask(body), "fixture")
+    assert_equal %w[arm intel], plans.map(&:first).sort
+    assert plans.any? { |plan| plan[1].end_with?("app-arm64.dmg") }
+    assert plans.any? { |plan| plan[1].end_with?("app-x64.dmg") }
+  end
+
+  def test_url_inside_unknown_block_is_rejected
+    source = cask(<<~RUBY)
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      caveats do
+        url "https://github.com/acme/app/releases/download/v1/app.dmg"
+      end
+    RUBY
+    assert_raises(ArgumentError) { parse_cask(source, "fixture") }
+  end
+
+  def test_one_architecture_url_cannot_claim_two_architecture_hashes
+    source = cask(<<~RUBY)
+      version "1.0"
+      sha256 arm:   "#{SHA_ARM}",
+             intel: "#{SHA_INTEL}"
+      on_arm do
+        url "https://github.com/acme/app/releases/download/v1/app-arm64.dmg"
+      end
+    RUBY
+    assert_raises(ArgumentError) { parse_cask(source, "fixture") }
+  end
+
+  def test_duplicate_architecture_block_is_rejected
+    source = cask(<<~RUBY)
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      on_arm do
+        url "https://github.com/acme/app/releases/download/v1/a.dmg"
+      end
+      on_arm do
+        url "https://github.com/acme/app/releases/download/v1/b.dmg"
+      end
+    RUBY
+    assert_raises(ArgumentError) { parse_cask(source, "fixture") }
+  end
+
+  def test_dynamic_url_is_rejected
+    body = <<~'RUBY'
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      url "https://github.com/acme/app/releases/download/v#{version}/app.dmg"
+    RUBY
+    source = cask(body.gsub('#{SHA_ONE}', SHA_ONE))
+    assert_raises(ArgumentError) { parse_cask(source, "fixture") }
+  end
+
+  def test_duplicate_sha_declaration_is_rejected
+    source = cask(<<~RUBY)
+      version "1.0"
+      sha256 "#{SHA_ONE}"
+      sha256 "#{SHA_ONE}"
+      url "https://github.com/acme/app/releases/download/v1/app.dmg"
+    RUBY
+    assert_raises(ArgumentError) { parse_cask(source, "fixture") }
+  end
+end

@@ -28,10 +28,25 @@ GitHub Actions checks upstream releases every six hours and on manual dispatch.
 Each app has its own update branch and pull request. Pull requests are checked
 and automatically Squash-merged after the required checks pass.
 
-Release assets are pinned by SHA-256; Reza additionally uses the upstream
-checksum manifest. The audit workflow scans every Ruby Cask in `Casks/`,
-validates its URL and SHA-256 declarations, downloads each declared asset,
-and verifies the checksum.
+The audit workflow runs Ruby syntax checks, parser regression tests, and this
+tap's asset-integrity check. The latter scans every Ruby Cask in `Casks/`,
+downloads supported GitHub Release assets, and verifies SHA-256.
+
+The custom asset checker is intentionally **not** a general Homebrew Cask DSL
+parser. It currently supports:
+- One literal `version` declaration.
+- One plain URL with one literal SHA-256.
+- A single `on_arm` or `on_intel` block with one URL and one literal SHA-256.
+- Both `on_arm` and `on_intel` blocks with their matching architecture SHA-256 values.
+- One URL using `#{version}` and `#{arch}` interpolation with ARM/Intel SHA-256
+  values (the architecture asset names are expanded as `arm64` and `x64`).
+
+Single-architecture Casks are supported; a Cask does not need to publish both
+ARM and Intel assets. Unknown URL-bearing blocks, mismatched URL/SHA layouts,
+URL options, dynamic expressions other than the documented interpolation,
+`:no_check`, and non-GitHub release hosts are rejected rather than assumed
+safe. Extend the checker and add regression coverage before introducing a Cask
+that uses another layout.
 
 For pull-request checks to run when automation opens a PR, configure a
 repository Actions secret named `TAP_PR_TOKEN` with a fine-grained token that
@@ -48,6 +63,7 @@ before a publisher identity can be pinned as trusted.
 ```sh
 ruby -c scripts/update-casks.rb
 ruby -c scripts/audit-casks.rb
-brew tap kimtomgo/tap
-brew audit --strict --online --cask kimtomgo/tap/reza kimtomgo/tap/loon kimtomgo/tap/nagram-qt kimtomgo/tap/lx-music
+ruby -c test/audit-casks_test.rb
+ruby test/audit-casks_test.rb
+ruby scripts/audit-casks.rb
 ```

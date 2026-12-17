@@ -6,11 +6,12 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Only changes to the updater itself should immediately rerun the matrix.
+    # Cask/metadata changes from generated PR merges are already the result of
+    # an update and do not need to trigger another full upstream check.
     paths:
       - ".github/workflows/update-casks.yml"
       - "scripts/update-casks.rb"
-      - "Casks/**"
-      - "metadata/**"
 
 permissions:
   contents: write
