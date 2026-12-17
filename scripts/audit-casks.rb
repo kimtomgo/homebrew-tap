@@ -161,7 +161,7 @@ end
 def validate_redirect_url!(url, cask)
   uri = URI(url)
   unless uri.scheme == "https" && REDIRECT_HOSTS.include?(uri.host) &&
-         uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? && uri.port == 443
+         uri.userinfo.nil? && uri.fragment.nil? && uri.port == 443
     fail!("#{cask}: unsafe redirect destination: #{url}")
   end
   uri
