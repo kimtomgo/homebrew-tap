@@ -1,9 +1,5 @@
 name: Audit Homebrew Casks
 
-env:
-  HOMEBREW_NO_AUTO_UPDATE: 1
-  HOMEBREW_SIMULATE_MACOS_ON_LINUX: 1
-
 on:
   pull_request:
     paths:
@@ -30,10 +26,12 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/homebrew/brew:main
     timeout-minutes: 20
     steps:
       - name: Set up Homebrew with Cask support
-        uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+        uses: Homebrew/actions/setup-homebrew@9938643fc0d849caeb9950072e7d54294e160eb2
         with:
           core: false
           cask: true
