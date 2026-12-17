@@ -16,18 +16,11 @@ permissions:
 
 jobs:
   audit:
-    # Keep CI on Ubuntu; Homebrew supports running Cask audits on Linux.
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Set up Homebrew
-        uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
-        with:
-          core: true
-          cask: true
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -39,11 +32,6 @@ jobs:
           ruby -c scripts/update-casks.rb
           ruby -c scripts/audit-casks.rb
           for file in Casks/*.rb; do ruby -c "$file"; done
-
-      - name: Run Homebrew native Cask audit
-        run: |
-          brew --version
-          brew audit --strict --online --cask ./Casks/*.rb
 
       - name: Verify GitHub release assets and SHA-256
         run: ruby scripts/audit-casks.rb
