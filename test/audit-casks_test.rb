@@ -157,4 +157,21 @@ class AuditCasksTest < Minitest::Test
     assert_raises(ArgumentError) { github_release_url!("https://github.com/acme/app/releases/download/v1/app.dmg#fragment", "fixture") }
   end
 
+
+  def test_architecture_configuration_has_per_cask_override
+    assert_equal({ "arm" => "arm64", "intel" => "x86_64" }, architecture_mapping("opensurge"))
+    assert_equal({ "arm" => "arm64", "intel" => "x64" }, architecture_mapping("lx-music"))
+  end
+
+  def test_redirect_validation_allows_github_asset_hosts
+    assert validate_redirect_url!("https://release-assets.githubusercontent.com/download/file", "fixture")
+    assert validate_redirect_url!("https://objects.githubusercontent.com/download/file", "fixture")
+  end
+
+  def test_redirect_validation_rejects_untrusted_hosts
+    assert_raises(ArgumentError) { validate_redirect_url!("https://example.com/file", "fixture") }
+    assert_raises(ArgumentError) { validate_redirect_url!("http://release-assets.githubusercontent.com/file", "fixture") }
+    assert_raises(ArgumentError) { validate_redirect_url!("https://user@release-assets.githubusercontent.com/file", "fixture") }
+  end
+
 end
