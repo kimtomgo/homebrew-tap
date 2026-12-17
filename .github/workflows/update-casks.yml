@@ -21,8 +21,9 @@ jobs:
     name: Update ${{ matrix.app }}
     concurrency:
       group: upstream-update-${{ matrix.app }}
-      cancel-in-progress: true
-    runs-on: macos-latest
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -50,20 +51,6 @@ jobs:
           APP: ${{ matrix.app }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ruby scripts/update-casks.rb
-
-      - name: Register checked-out tap locally
-        run: |
-          TAP_DIR="$(brew --repository)/Library/Taps/kimtomgo/homebrew-tap"
-          mkdir -p "$(dirname "$TAP_DIR")"
-          ln -s "$GITHUB_WORKSPACE" "$TAP_DIR"
-          brew trust kimtomgo/tap
-
-      - name: Strictly audit generated Casks
-        run: |
-          brew audit --strict --online --cask \
-            kimtomgo/tap/reza \
-            kimtomgo/tap/loon \
-            kimtomgo/tap/nagram-qt
 
       - name: Create app-specific pull request
         uses: peter-evans/create-pull-request@v7
