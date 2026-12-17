@@ -254,24 +254,24 @@ when "nagram-macos"
 
 when "opensurge"
   release = releases("YTwsy/OpenSurge-for-Mac").find do |item|
-    !item["prerelease"] && asset(item, /-arm64-unsigned\\.pkg\\z/) && asset(item, /-x86_64-unsigned\\.pkg\\z/)
+    !item["prerelease"] && (asset(item, /-arm64-unsigned\.pkg\z/) || asset(item, /-x86_64-unsigned\.pkg\z/))
   end
   raise "No complete stable OpenSurge release found" unless release
 
   mapping = ARCHITECTURES.fetch("casks").fetch("opensurge")
-  manifest_asset = asset(release, /\\ASHA256SUMS\\z/)
+  manifest_asset = asset(release, /\ASHA256SUMS\z/)
   raise "OpenSurge release is missing SHA256SUMS" unless manifest_asset
   manifest = download_text(manifest_asset.fetch("browser_download_url"))
   candidates = {
-    "arm" => asset(release, /-arm64-unsigned\\.pkg\\z/),
-    "intel" => asset(release, /-x86_64-unsigned\\.pkg\\z/)
+    "arm" => asset(release, /-arm64-unsigned\.pkg\z/),
+    "intel" => asset(release, /-x86_64-unsigned\.pkg\z/)
   }
   available = candidates.select { |_arch, item| item }
   raise "OpenSurge release has no supported installer assets" if available.empty?
 
   digests = available.to_h do |arch, item|
     expected = manifest.lines.filter_map do |line|
-      match = line.match(/\\A([0-9a-f]{64})\\s+\\*?(.+?)\\s*\\z/i)
+      match = line.match(/\A([0-9a-f]{64})\\s+\\*?(.+?)\\s*\z/i)
       match[1].downcase if match && match[2] == item.fetch("name")
     end.first
     raise "SHA256SUMS missing #{item.fetch('name')}" unless expected
