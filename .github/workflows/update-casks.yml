@@ -19,6 +19,9 @@ permissions:
 jobs:
   update:
     name: Update ${{ matrix.app }}
+    concurrency:
+      group: upstream-update-${{ matrix.app }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
