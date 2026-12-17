@@ -13,11 +13,23 @@ def fail!(message)
   exit 1
 end
 
-def read_cask(name)
-  path = File.join(ROOT, "Casks", "#{name}.rb")
-  fail!("Missing #{path}") unless File.file?(path)
+def sha256_declarations(source, cask)
+  arch = {}
+  if (match = source.match(/^\s*sha256\s+arm:\s*"([0-9a-f]{64})"\s*,\s*intel:\s*"([0-9a-f]{64})"/im))
+    arch = { "arm" => match[1], "intel" => match[2] }
+  elsif (match = source.match(/^\s*sha256\s+"([0-9a-f]{64})"/i))
+    arch = { "default" => match[1] }
+  else
+    fail!("#{cask}: missing or unsupported SHA-256 declaration")
+  end
+  arch
+end
 
-  File.read(path)
+def expand_url(template, version, arch, cask)
+  value = template.gsub("\#{version}", version.to_s)
+                  .gsub("\#{arch}", arch.to_s)
+  fail!("#{cask}: unresolved URL interpolation in #{value}") if value.include?("\#{")
+  value
 end
 
 def github_release_url!(url, cask)
@@ -39,40 +51,49 @@ def verify_asset!(cask, url, expected)
       "--retry", "3", "--retry-all-errors", "--connect-timeout", "20",
       "--max-time", "900", "--output", file, url
     )
-    fail!("#{cask}: GitHub asset download failed: #{stderr.strip} #{stdout.strip}") unless status.success?
+    fail!("#{cask}: asset download failed: #{stderr.strip} #{stdout.strip}") unless status.success?
     actual = Digest::SHA256.file(file).hexdigest
     fail!("#{cask}: SHA-256 mismatch (expected #{expected}, got #{actual})") unless actual == expected.downcase
-    puts "PASS #{cask}: GitHub asset downloaded; SHA-256 #{actual}"
+    puts "PASS #{cask}: SHA-256 #{actual}"
   end
 end
 
-reza = read_cask("reza")
-arm_sha = reza.match(/sha256 arm:\s*"([0-9a-f]{64})"/i)&.captures&.first
-intel_sha = reza.match(/intel:\s*"([0-9a-f]{64})"/i)&.captures&.first
-arm_url = reza.match(/on_arm do\s+url "([^"]+)"/m)&.captures&.first
-intel_url = reza.match(/on_intel do\s+url "([^"]+)"/m)&.captures&.first
-fail!("reza: missing ARM/Intel URL or SHA-256 stanza") unless [arm_sha, intel_sha, arm_url, intel_url].all?
-verify_asset!("reza (ARM64)", arm_url, arm_sha)
-verify_asset!("reza (Intel)", intel_url, intel_sha)
+def audit_cask(path)
+  name = File.basename(path, ".rb")
+  source = File.read(path)
+  version = source.match(/^\s*version\s+"([^"]+)"/)&.captures&.first
+  fail!("#{name}: missing literal version") unless version
 
-lx_music = read_cask("lx-music")
-lx_version = lx_music.match(/^\s*version "([^"]+)"/)&.captures&.first
-lx_arm_sha = lx_music.match(/sha256 arm:\s*"([0-9a-f]{64})"/i)&.captures&.first
-lx_intel_sha = lx_music.match(/intel:\s*"([0-9a-f]{64})"/i)&.captures&.first
-lx_url_template = lx_music.match(/^\s*url "([^"]+)"/)&.captures&.first
-fail!("lx-music: missing version, URL template, or ARM/Intel SHA-256 stanza") unless [lx_version, lx_arm_sha, lx_intel_sha, lx_url_template].all?
-lx_arm_url = lx_url_template.gsub("\#{version}", lx_version).gsub("\#{arch}", "arm64")
-lx_intel_url = lx_url_template.gsub("\#{version}", lx_version).gsub("\#{arch}", "x64")
-verify_asset!("lx-music (ARM64)", lx_arm_url, lx_arm_sha)
-verify_asset!("lx-music (Intel)", lx_intel_url, lx_intel_sha)
+  hashes = sha256_declarations(source, name)
+  blocks = {}
+  source.scan(/^\s*on_(arm|intel) do\s*$(.*?)^\s*end\s*$/m) do |arch, body|
+    urls = body.scan(/^\s*url\s+"([^"]+)"/).flatten
+    fail!("#{name}: expected exactly one URL in on_#{arch} block") unless urls.length == 1
+    blocks[arch] = urls.first
+  end
 
+  without_arch_blocks = source.gsub(/^\s*on_(?:arm|intel) do\s*$(.*?)^\s*end\s*$/m, "")
+  top_urls = without_arch_blocks.scan(/^\s*url\s+"([^"]+)"/).flatten
 
-%w[loon nagram-qt].each do |name|
-  source = read_cask(name)
-  sha = source.match(/sha256\s+"([0-9a-f]{64})"/i)&.captures&.first
-  url = source.match(/^\s*url "([^"]+)"/)&.captures&.first
-  fail!("#{name}: missing URL or SHA-256 stanza") unless sha && url
-  verify_asset!(name, url, sha)
+  if !blocks.empty?
+    fail!("#{name}: cannot mix architecture URL blocks with a top-level URL") unless top_urls.empty?
+    fail!("#{name}: architecture URL blocks and SHA declarations do not match") unless blocks.keys.sort == hashes.keys.sort
+    blocks.each do |arch, template|
+      verify_asset!("#{name} (#{arch})", expand_url(template, version, nil, name), hashes.fetch(arch))
+    end
+  elsif hashes.key?("default") && top_urls.length == 1
+    verify_asset!(name, expand_url(top_urls.first, version, nil, name), hashes.fetch("default"))
+  elsif hashes.keys.sort == %w[arm intel] && top_urls.length == 1 && top_urls.first.include?("\#{arch}")
+    { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
+      verify_asset!("#{name} (#{arch})", expand_url(top_urls.first, version, asset_arch, name), hashes.fetch(arch))
+    end
+  else
+    fail!("#{name}: unsupported or ambiguous URL/SHA-256 layout; use one URL+SHA, matching on_arm/on_intel blocks, or an arch-interpolated URL with ARM/Intel SHA values")
+  end
 end
 
-puts "All GitHub release assets and SHA-256 checks passed."
+cask_paths = Dir[File.join(ROOT, "Casks", "*.rb")].sort
+fail!("No Casks/*.rb files found") if cask_paths.empty?
+
+cask_paths.each { |path| audit_cask(path) }
+puts "All #{cask_paths.length} Casks passed GitHub release URL and SHA-256 verification."
