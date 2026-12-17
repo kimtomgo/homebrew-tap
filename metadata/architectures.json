@@ -1,0 +1,12 @@
+{
+  "default": {
+    "arm": "arm64",
+    "intel": "x64"
+  },
+  "casks": {
+    "opensurge": {
+      "arm": "arm64",
+      "intel": "x86_64"
+    }
+  }
+}
