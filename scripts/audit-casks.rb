@@ -93,7 +93,7 @@ def parse_cask(source, cask)
   end
 
   plans = []
-  unless arch_urls.empty?
+  if !arch_urls.empty?
     fail!("#{cask}: cannot mix architecture URL blocks with a top-level URL") unless top_urls.empty?
     actual_arches = arch_urls.keys.map(&:to_s).sort
     if hashes.key?("default")
