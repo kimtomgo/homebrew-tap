@@ -15,7 +15,7 @@ REDIRECT_HOSTS = %w[github.com release-assets.githubusercontent.com objects.gith
 def architecture_mapping(cask)
   config = JSON.parse(File.read(ARCHITECTURES_PATH))
   mapping = config.fetch("default").merge(config.fetch("casks", {}).fetch(cask, {}))
-  unless mapping.keys.sort == %w[arm intel] && mapping.values.all? { |value| value.is_a?(String) && value.match?(/\\A[a-zA-Z0-9._-]+\\z/) } && mapping.values.uniq.length == 2
+  unless mapping.keys.sort == %w[arm intel] && mapping.values.all? { |value| value.is_a?(String) && value.match?(/\A[a-zA-Z0-9._-]+\z/) } && mapping.values.uniq.length == 2
     fail!("#{cask}: invalid architecture mapping in metadata/architectures.json")
   end
   mapping
