@@ -271,7 +271,7 @@ when "opensurge"
 
   digests = available.to_h do |arch, item|
     expected = manifest.lines.filter_map do |line|
-      match = line.match(/\A([0-9a-f]{64})\\s+\\*?(.+?)\\s*\z/i)
+      match = line.match(/\A([0-9a-f]{64})\s+\*?(.+?)\s*\z/i)
       match[1].downcase if match && match[2] == item.fetch("name")
     end.first
     raise "SHA256SUMS missing #{item.fetch('name')}" unless expected
@@ -280,7 +280,6 @@ when "opensurge"
     [arch, actual]
   end
   version = release.fetch("tag_name").delete_prefix("v")
-  url = "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v#{version}/OpenSurge-for-Mac-#{version}-#{mapping.fetch(available.keys.first)}-unsigned.pkg"
   if available.length == 2
     content = <<~RUBY
       cask "opensurge" do
@@ -302,7 +301,6 @@ when "opensurge"
     RUBY
   else
     arch, item = available.first
-    asset_arch = mapping.fetch(arch)
     content = <<~RUBY
       cask "opensurge" do
         version "#{version}"
@@ -331,7 +329,7 @@ when "opensurge"
     published_at: release.fetch("published_at"),
     assets: available.map { |arch, item| { architecture: arch, name: item.fetch("name"), url: item.fetch("browser_download_url"), sha256: digests.fetch(arch) } }
   }
-  changed = write("metadata/releases/opensurge.json", JSON.pretty_generate(metadata) + "\\n") || changed
+  changed = write("metadata/releases/opensurge.json", JSON.pretty_generate(metadata) + "\n") || changed
 
 when "lx-music"
   release = releases("lyswhut/lx-music-desktop").find do |item|
