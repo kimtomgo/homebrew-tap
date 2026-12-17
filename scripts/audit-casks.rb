@@ -151,7 +151,7 @@ def github_release_url!(url, cask)
   uri = URI(url)
   unless uri.scheme == "https" && uri.host == "github.com" && uri.port == 443 &&
          uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? &&
-         uri.path.match?(%r{\A/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[A-Za-z0-9_.-]+/[A-Za-z0-9_.+-]+\z})
+         URI::DEFAULT_PARSER.unescape(uri.path).match?(%r{\A/[A-Za-z0-9_.()-]+/[A-Za-z0-9_.()-]+/releases/download/[A-Za-z0-9_.()-]+/[A-Za-z0-9_.()+-]+\z})
     fail!("#{cask}: asset URL must be a clean HTTPS GitHub Releases URL without credentials, custom ports, query, or fragment")
   end
 rescue URI::InvalidURIError => e
