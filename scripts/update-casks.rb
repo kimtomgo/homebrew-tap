@@ -4,6 +4,7 @@
 require "json"
 require "net/http"
 require "uri"
+require "open-uri"
 require "fileutils"
 
 OWNER = "kimtomgo"
@@ -26,13 +27,7 @@ def get_json(url)
 end
 
 def download_text(url)
-  uri = URI(url)
-  response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, read_timeout: 30) do |http|
-    http.get(uri.request_uri, { "User-Agent" => "kimtomgo-homebrew-tap" })
-  end
-  raise "Download failed: #{response.code} #{url}" unless response.is_a?(Net::HTTPSuccess)
-
-  response.body
+  URI.open(url, "User-Agent" => "kimtomgo-homebrew-tap", read_timeout: 30, &:read)
 end
 
 def releases(repo)

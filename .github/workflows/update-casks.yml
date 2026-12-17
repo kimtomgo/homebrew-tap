@@ -37,7 +37,12 @@ jobs:
         with:
           ruby-version: "3.3"
 
-      - name: Update formula metadata
+      - name: Check Ruby syntax
+        run: |
+          ruby -c scripts/update-casks.rb
+          for file in Casks/*.rb; do ruby -c "$file"; done
+
+      - name: Update release metadata
         env:
           APP: ${{ matrix.app }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -56,10 +61,7 @@ jobs:
 
             - Release metadata is read from the upstream GitHub Releases API.
             - Assets must expose a SHA-256 digest.
-            - Reza updates are cross-checked against the upstream SHA256SUMS.txt.
+            - Reza updates are cross-checked against upstream SHA256SUMS.txt.
             - Nagram macOS and Linux artifacts are tracked independently.
 
-            Please review the diff and CI before merging.
-          labels: |
-            automated
-            dependencies
+            Review the diff and checks before merging.
