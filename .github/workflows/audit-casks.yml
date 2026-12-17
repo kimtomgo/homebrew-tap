@@ -1,0 +1,39 @@
+name: Audit Homebrew Casks
+
+on:
+  pull_request:
+    paths:
+      - "Casks/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  push:
+    branches: [main]
+    paths:
+      - "Casks/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: macos-latest
+    steps:
+      - name: Check out tap
+        uses: actions/checkout@v4
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@master
+
+      - name: Check Ruby syntax
+        run: |
+          ruby -c scripts/update-casks.rb
+          for file in Casks/*.rb; do ruby -c "$file"; done
+
+      - name: Audit Casks
+        run: brew audit --strict --online --cask ./Casks/*.rb
+
+      - name: Check Ruby style
+        run: brew style scripts/update-casks.rb Casks/*.rb
