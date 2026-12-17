@@ -55,6 +55,16 @@ fail!("reza: missing ARM/Intel URL or SHA-256 stanza") unless [arm_sha, intel_sh
 verify_asset!("reza (ARM64)", arm_url, arm_sha)
 verify_asset!("reza (Intel)", intel_url, intel_sha)
 
+lx_music = read_cask("lx-music")
+lx_arm_sha = lx_music.match(/sha256 arm:\\s*"([0-9a-f]{64})"/i)&.captures&.first
+lx_intel_sha = lx_music.match(/intel:\\s*"([0-9a-f]{64})"/i)&.captures&.first
+lx_arm_url = lx_music.match(/on_arm do\\s+url "([^"]+)"/m)&.captures&.first
+lx_intel_url = lx_music.match(/on_intel do\\s+url "([^"]+)"/m)&.captures&.first
+fail!("lx-music: missing ARM/Intel URL or SHA-256 stanza") unless [lx_arm_sha, lx_intel_sha, lx_arm_url, lx_intel_url].all?
+verify_asset!("lx-music (ARM64)", lx_arm_url, lx_arm_sha)
+verify_asset!("lx-music (Intel)", lx_intel_url, lx_intel_sha)
+
+
 %w[loon nagram-qt].each do |name|
   source = read_cask(name)
   sha = source.match(/sha256\s+"([0-9a-f]{64})"/i)&.captures&.first
