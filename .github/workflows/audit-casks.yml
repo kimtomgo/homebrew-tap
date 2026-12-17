@@ -19,26 +19,24 @@ on:
 permissions:
   contents: read
 
-
 jobs:
   audit:
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Set up Homebrew with Cask support
-        uses: Homebrew/actions/setup-homebrew@9938643fc0d849caeb9950072e7d54294e160eb2
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
         with:
-          core: false
-          cask: true
+          ruby-version: "3.3"
 
       - name: Check Ruby syntax
         run: |
-          brew ruby -- -c scripts/update-casks.rb
-          for file in Casks/*.rb; do brew ruby -- -c "$file"; done
+          ruby -c scripts/update-casks.rb
+          ruby -c scripts/audit-casks.rb
+          for file in Casks/*.rb; do ruby -c "$file"; done
 
-      - name: Audit Casks
-        run: |
-          brew audit --strict --online --cask \
-            kimtomgo/tap/reza \
-            kimtomgo/tap/loon \
-            kimtomgo/tap/nagram-qt
+      - name: Verify GitHub release assets and SHA-256
+        run: ruby scripts/audit-casks.rb
