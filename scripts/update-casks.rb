@@ -25,71 +25,72 @@ def get_json(url)
   uri = URI(url)
   attempts = 0
 
-  begin
-    request = Net::HTTP::Get.new(uri)
-    request["Accept"] = "application/vnd.github+json"
-    request["X-GitHub-Api-Version"] = "2022-11-28"
-    request["User-Agent"] = "kimtomgo-homebrew-tap"
-    token = ENV["GITHUB_TOKEN"]
-    request["Authorization"] = "Bearer #{token}" if token && !token.empty?
+  loop do
+    begin
+      request = Net::HTTP::Get.new(uri)
+      request["Accept"] = "application/vnd.github+json"
+      request["X-GitHub-Api-Version"] = "2022-11-28"
+      request["User-Agent"] = "kimtomgo-homebrew-tap"
+      token = ENV["GITHUB_TOKEN"]
+      request["Authorization"] = "Bearer #{token}" if token && !token.empty?
 
-    response = Net::HTTP.start(
-      uri.host, uri.port,
-      use_ssl: true,
-      open_timeout: 10,
-      read_timeout: 30,
-      write_timeout: 15
-    ) { |http| http.request(request) }
+      response = Net::HTTP.start(
+        uri.host, uri.port,
+        use_ssl: true,
+        open_timeout: 10,
+        read_timeout: 30,
+        write_timeout: 15
+      ) { |http| http.request(request) }
 
-    if retryable_status?(response.code) && attempts < 3
-      delay = retry_delay(attempts, response["Retry-After"])
-      warn "GitHub API returned HTTP #{response.code}; retrying in #{delay}s (#{attempts + 1}/3)"
+      if retryable_status?(response.code) && attempts < 3
+        delay = retry_delay(attempts, response["Retry-After"])
+        warn "GitHub API returned HTTP #{response.code}; retrying in #{delay}s (#{attempts + 1}/3)"
+        sleep(delay)
+        attempts += 1
+        next
+      end
+
+      raise "GitHub API #{response.code}: #{response.body[0, 300]}" unless response.is_a?(Net::HTTPSuccess)
+
+      return JSON.parse(response.body)
+    rescue Timeout::Error, IOError, EOFError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+      raise if attempts >= 3
+
+      delay = retry_delay(attempts)
+      warn "GitHub API network error (#{e.class}: #{e.message}); retrying in #{delay}s (#{attempts + 1}/3)"
       sleep(delay)
       attempts += 1
-      retry
     end
-
-    raise "GitHub API #{response.code}: #{response.body[0, 300]}" unless response.is_a?(Net::HTTPSuccess)
-
-    JSON.parse(response.body)
-  rescue Timeout::Error, IOError, EOFError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
-    raise if attempts >= 3
-
-    delay = retry_delay(attempts)
-    warn "GitHub API network error (#{e.class}: #{e.message}); retrying in #{delay}s (#{attempts + 1}/3)"
-    sleep(delay)
-    attempts += 1
-    retry
   end
 end
 
 def download_text(url)
   attempts = 0
 
-  begin
-    URI.open(
-      url,
-      "User-Agent" => "kimtomgo-homebrew-tap",
-      open_timeout: 10,
-      read_timeout: 30
-    )(&:read)
-  rescue OpenURI::HTTPError => e
-    status = e.io.status.first.to_i
-    raise unless retryable_status?(status) && attempts < 3
+  loop do
+    begin
+      return URI.open(
+        url,
+        "User-Agent" => "kimtomgo-homebrew-tap",
+        open_timeout: 10,
+        read_timeout: 30
+      )(&:read)
+    rescue OpenURI::HTTPError => e
+      status = e.io.status.first.to_i
+      raise unless retryable_status?(status) && attempts < 3
 
-    delay = retry_delay(attempts, e.io.meta["retry-after"])
-    warn "Upstream download returned HTTP #{status}; retrying in #{delay}s (#{attempts + 1}/3)"
-    sleep(delay)
-    attempts += 1
-    retry
-  rescue Timeout::Error, IOError, EOFError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
-    raise if attempts >= 3
+      delay = retry_delay(attempts, e.io.meta["retry-after"])
+      warn "Upstream download returned HTTP #{status}; retrying in #{delay}s (#{attempts + 1}/3)"
+      sleep(delay)
+      attempts += 1
+    rescue Timeout::Error, IOError, EOFError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+      raise if attempts >= 3
 
-    delay = retry_delay(attempts)
-    warn "Upstream download network error (#{e.class}: #{e.message}); retrying in #{delay}s (#{attempts + 1}/3)"
-    sleep(delay)
-    attempts += 1
-    retry
+      delay = retry_delay(attempts)
+      warn "Upstream download network error (#{e.class}: #{e.message}); retrying in #{delay}s (#{attempts + 1}/3)"
+      sleep(delay)
+      attempts += 1
+    end
   end
 end
 
