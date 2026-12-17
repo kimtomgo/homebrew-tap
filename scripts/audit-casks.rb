@@ -86,7 +86,7 @@ def parse_cask(source, cask)
   end.join
   hashes = if (match = sha_source.match(/\A\s*sha256\s+"([0-9a-f]{64})"\s*\z/i))
     { "default" => match[1].downcase }
-  elsif (match = sha_source.match(/\A\s*sha256\s+arm:\s*"([0-9a-f]{64})"\s*,\s*\n\s*intel:\s*"([0-9a-f]{64})"\s*\z/i))
+  elsif (match = sha_source.match(/\A\s*sha256\s+arm:\s*"([0-9a-f]{64})"[ \t]*,[ \t]*\n[ \t]*intel:\s*"([0-9a-f]{64})"\s*\z/i))
     { "arm" => match[1].downcase, "intel" => match[2].downcase }
   else
     fail!("#{cask}: unsupported SHA syntax; use one literal SHA or an ARM/Intel pair")
