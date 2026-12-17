@@ -250,6 +250,41 @@ when "nagram-macos"
   channel = release_channel(release, item)
   changed = write_release_metadata("nagram-macos", release, item, channel) || changed
 
+when "lx-music"
+  release = releases("lyswhut/lx-music-desktop").find do |item|
+    !item["prerelease"] && asset(item, /-arm64\\.dmg\\z/) && asset(item, /-x64\\.dmg\\z/)
+  end
+  raise "No complete stable LX Music macOS release found" unless release
+
+  arm = asset(release, /-arm64\\.dmg\\z/)
+  intel = asset(release, /-x64\\.dmg\\z/)
+  version = release.fetch("tag_name").delete_prefix("v")
+  content = <<~RUBY
+    cask "lx-music" do
+      version "#{version}"
+      sha256 arm:   "#{digest!(arm)}",
+             intel: "#{digest!(intel)}"
+
+      on_arm do
+        url "#{arm.fetch("browser_download_url")}"
+      end
+
+      on_intel do
+        url "#{intel.fetch("browser_download_url")}"
+      end
+
+      name "LX Music"
+      desc "Cross-platform music player"
+      homepage "https://github.com/lyswhut/lx-music-desktop"
+
+      app "LX Music.app"
+
+      auto_updates true
+    end
+  RUBY
+  changed = write("Casks/lx-music.rb", content)
+  changed = write_release_metadata("lx-music", release, arm, "stable") || changed
+
 when "nagram-linux"
   release = releases("NextAlone/Nagram-Qt").find { |item| asset(item, /-linux-x86_64\.tar\.xz\z/) }
   raise "No Nagram Linux x86_64 tar.xz release found" unless release
