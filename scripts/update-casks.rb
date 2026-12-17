@@ -4,6 +4,7 @@
 require "json"
 require "net/http"
 require "uri"
+require "open-uri"
 require "fileutils"
 
 OWNER = "kimtomgo"
@@ -11,28 +12,86 @@ REPO = "homebrew-tap"
 APP = ENV.fetch("APP")
 API = "https://api.github.com/repos"
 
+def retryable_status?(status)
+  [429, 500, 502, 503, 504].include?(status.to_i)
+end
+
+def retry_delay(attempt, retry_after = nil)
+  requested = retry_after.to_s.match?(/\A\d+\z/) ? retry_after.to_i : 0
+  [requested, 2**attempt, 15].min
+end
+
 def get_json(url)
   uri = URI(url)
-  request = Net::HTTP::Get.new(uri)
-  request["Accept"] = "application/vnd.github+json"
-  request["X-GitHub-Api-Version"] = "2022-11-28"
-  request["User-Agent"] = "kimtomgo-homebrew-tap"
-  token = ENV["GITHUB_TOKEN"]
-  request["Authorization"] = "Bearer #{token}" if token && !token.empty?
-  response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, read_timeout: 30) { |http| http.request(request) }
-  raise "GitHub API #{response.code}: #{response.body[0, 300]}" unless response.is_a?(Net::HTTPSuccess)
+  attempts = 0
 
-  JSON.parse(response.body)
+  loop do
+    begin
+      request = Net::HTTP::Get.new(uri)
+      request["Accept"] = "application/vnd.github+json"
+      request["X-GitHub-Api-Version"] = "2022-11-28"
+      request["User-Agent"] = "kimtomgo-homebrew-tap"
+      token = ENV["GITHUB_TOKEN"]
+      request["Authorization"] = "Bearer #{token}" if token && !token.empty?
+
+      response = Net::HTTP.start(
+        uri.host, uri.port,
+        use_ssl: true,
+        open_timeout: 10,
+        read_timeout: 30,
+        write_timeout: 15
+      ) { |http| http.request(request) }
+
+      if retryable_status?(response.code) && attempts < 3
+        delay = retry_delay(attempts, response["Retry-After"])
+        warn "GitHub API returned HTTP #{response.code}; retrying in #{delay}s (#{attempts + 1}/3)"
+        sleep(delay)
+        attempts += 1
+        next
+      end
+
+      raise "GitHub API #{response.code}: #{response.body[0, 300]}" unless response.is_a?(Net::HTTPSuccess)
+
+      return JSON.parse(response.body)
+    rescue Timeout::Error, IOError, EOFError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+      raise if attempts >= 3
+
+      delay = retry_delay(attempts)
+      warn "GitHub API network error (#{e.class}: #{e.message}); retrying in #{delay}s (#{attempts + 1}/3)"
+      sleep(delay)
+      attempts += 1
+    end
+  end
 end
 
 def download_text(url)
-  uri = URI(url)
-  response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, read_timeout: 30) do |http|
-    http.get(uri.request_uri, { "User-Agent" => "kimtomgo-homebrew-tap" })
-  end
-  raise "Download failed: #{response.code} #{url}" unless response.is_a?(Net::HTTPSuccess)
+  attempts = 0
 
-  response.body
+  loop do
+    begin
+      return URI.open(
+        url,
+        "User-Agent" => "kimtomgo-homebrew-tap",
+        open_timeout: 10,
+        read_timeout: 30
+      ) { |io| io.read }
+    rescue OpenURI::HTTPError => e
+      status = e.io.status.first.to_i
+      raise unless retryable_status?(status) && attempts < 3
+
+      delay = retry_delay(attempts, e.io.meta["retry-after"])
+      warn "Upstream download returned HTTP #{status}; retrying in #{delay}s (#{attempts + 1}/3)"
+      sleep(delay)
+      attempts += 1
+    rescue Timeout::Error, IOError, EOFError, SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+      raise if attempts >= 3
+
+      delay = retry_delay(attempts)
+      warn "Upstream download network error (#{e.class}: #{e.message}); retrying in #{delay}s (#{attempts + 1}/3)"
+      sleep(delay)
+      attempts += 1
+    end
+  end
 end
 
 def releases(repo)
@@ -48,6 +107,39 @@ def digest!(item)
   raise "Missing GitHub SHA-256 digest for #{item['name']}" unless digest.match?(/\Asha256:[0-9a-f]{64}\z/)
 
   digest.delete_prefix("sha256:")
+end
+
+def release_channel(release, item)
+  identity = [release.fetch("tag_name"), item.fetch("name")].join(" ")
+  channels = {
+    "alpha" => /(?:^|[^a-z])alpha(?:\d|[^a-z]|$)/i,
+    "beta" => /(?:^|[^a-z])beta(?:\d|[^a-z]|$)/i,
+    "rc" => /(?:^|[^a-z])(?:rc|release[-_. ]?candidate)(?:\d|[^a-z]|$)/i
+  }.select { |_channel, pattern| identity.match?(pattern) }.keys
+
+  raise "Ambiguous release channel for #{identity.inspect}: #{channels.join(', ')}" if channels.length > 1
+
+  channel = channels.first || "stable"
+  if release["prerelease"] && channel == "stable"
+    raise "GitHub marks #{release.fetch('tag_name')} as prerelease, but tag/asset has no alpha, beta, or rc marker"
+  end
+
+  channel
+end
+
+def write_release_metadata(app, release, item, channel)
+  data = {
+    upstream: release.fetch("html_url"),
+    tag: release.fetch("tag_name"),
+    channel: channel,
+    prerelease: release.fetch("prerelease"),
+    published_at: release.fetch("published_at"),
+    asset: item.fetch("name"),
+    url: item.fetch("browser_download_url"),
+    sha256: digest!(item)
+  }
+  path = "metadata/releases/#{app}.json"
+  write(path, JSON.pretty_generate(data) + "\n")
 end
 
 def write(path, content)
@@ -90,22 +182,23 @@ when "reza"
 
       on_arm do
         url "#{arm.fetch("browser_download_url")}"
-        app "Reza.app"
       end
 
       on_intel do
         url "#{intel.fetch("browser_download_url")}"
-        app "Reza.app"
       end
 
       name "Reza"
       desc "Telegram client for macOS"
       homepage "https://github.com/RegramDev/Regram-macos"
 
+      app "Reza.app"
+
       auto_updates true
     end
   RUBY
   changed = write("Casks/reza.rb", content)
+  changed = write_release_metadata("reza", release, arm, "stable") || changed
 
 when "loon"
   release = releases("Loon0x00/Loon4Mac").find { |item| asset(item, /\.dmg\z/) }
@@ -129,6 +222,8 @@ when "loon"
     end
   RUBY
   changed = write("Casks/loon.rb", content)
+  channel = release_channel(release, item)
+  changed = write_release_metadata("loon", release, item, channel) || changed
 
 when "nagram-macos"
   release = releases("NextAlone/Nagram-Qt").find { |item| asset(item, /-macos\.dmg\z/) }
@@ -152,6 +247,8 @@ when "nagram-macos"
     end
   RUBY
   changed = write("Casks/nagram-qt.rb", content)
+  channel = release_channel(release, item)
+  changed = write_release_metadata("nagram-macos", release, item, channel) || changed
 
 when "nagram-linux"
   release = releases("NextAlone/Nagram-Qt").find { |item| asset(item, /-linux-x86_64\.tar\.xz\z/) }
@@ -162,6 +259,10 @@ when "nagram-linux"
     upstream: "NextAlone/Nagram-Qt",
     platform: "linux-x86_64",
     version: release.fetch("tag_name").delete_prefix("v"),
+    channel: release_channel(release, item),
+    prerelease: release.fetch("prerelease"),
+    published_at: release.fetch("published_at"),
+    release_url: release.fetch("html_url"),
     asset: item.fetch("name"),
     url: item.fetch("browser_download_url"),
     sha256: digest!(item),

@@ -26,13 +26,22 @@ Linux Nagram release metadata is tracked separately in `metadata/nagram-linux.js
 GitHub Actions checks upstream releases every six hours and on manual dispatch.
 Each app/platform has its own update branch and pull request. Updates are not
 silently pushed to the default branch. Release assets are pinned by SHA-256;
-Reza additionally uses the upstream checksum manifest. Nagram's upstream
-releases are not notarized/signed for macOS, so this tap does not bypass
-Gatekeeper or apply ad-hoc signatures.
+Reza additionally uses the upstream checksum manifest.
+
+For pull-request checks to run when automation opens a PR, configure a
+repository Actions secret named `TAP_PR_TOKEN` with a fine-grained token that
+has Contents: Read and write and Pull requests: Read and write permissions.
+Without it, the workflow falls back to `GITHUB_TOKEN`, which does not trigger
+a second workflow run for the generated PR.
+
+No Gatekeeper bypass or ad-hoc re-signing is performed. macOS signature and
+notarization status must be verified from the downloaded release artifact
+before a publisher identity can be pinned as trusted.
 
 ## Local checks
 
 ```sh
 ruby -c scripts/update-casks.rb
-brew audit --strict --online Casks/reza.rb Casks/loon.rb Casks/nagram-qt.rb
+brew tap kimtomgo/tap
+brew audit --strict --online --cask kimtomgo/tap/reza kimtomgo/tap/loon kimtomgo/tap/nagram-qt
 ```

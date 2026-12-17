@@ -1,0 +1,42 @@
+name: Audit Homebrew Casks
+
+on:
+  pull_request:
+    paths:
+      - "Casks/**"
+      - "scripts/**"
+      - "metadata/**"
+      - ".github/workflows/**"
+  push:
+    branches: [main]
+    paths:
+      - "Casks/**"
+      - "scripts/**"
+      - "metadata/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Check Ruby syntax
+        run: |
+          ruby -c scripts/update-casks.rb
+          ruby -c scripts/audit-casks.rb
+          for file in Casks/*.rb; do ruby -c "$file"; done
+
+      - name: Verify GitHub release assets and SHA-256
+        run: ruby scripts/audit-casks.rb

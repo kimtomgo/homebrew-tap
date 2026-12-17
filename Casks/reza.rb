@@ -5,17 +5,17 @@ cask "reza" do
 
   on_arm do
     url "https://github.com/RegramDev/Regram-macos/releases/download/v13.5.0-283728/Reza-13.5.0-283728-arm64.dmg"
-    app "Reza.app"
   end
 
   on_intel do
     url "https://github.com/RegramDev/Regram-macos/releases/download/v13.5.0-283728/Reza-13.5.0-283728-x86_64.dmg"
-    app "Reza.app"
   end
 
   name "Reza"
   desc "Telegram client for macOS"
   homepage "https://github.com/RegramDev/Regram-macos"
+
+  app "Reza.app"
 
   auto_updates true
 end
