@@ -51,6 +51,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ruby scripts/update-casks.rb
 
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@master
+
+      - name: Strictly audit generated Casks
+        run: brew audit --strict --online --cask ./Casks/*.rb
+
       - name: Create app-specific pull request
         uses: peter-evans/create-pull-request@v7
         with:
@@ -71,16 +77,3 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         id: cpr
-
-      - name: Enable auto-merge after required checks
-        if: steps.cpr.outputs.pull-request-number != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
-        run: |
-          AUTO_MERGE="$(gh api repos/${GITHUB_REPOSITORY} --jq '.allow_auto_merge')"
-          if [ "$AUTO_MERGE" != "true" ]; then
-            echo "::notice::Repository Allow auto-merge is disabled; PR left open."
-            exit 0
-          fi
-          gh pr merge --auto --squash "$PR_URL"
