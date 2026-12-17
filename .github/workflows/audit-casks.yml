@@ -36,8 +36,8 @@ jobs:
 
       - name: Check Ruby syntax
         run: |
-          brew ruby -c scripts/update-casks.rb
-          for file in Casks/*.rb; do brew ruby -c "$file"; done
+          brew ruby -- -c scripts/update-casks.rb
+          for file in Casks/*.rb; do brew ruby -- -c "$file"; done
 
       - name: Audit Casks
         run: |
