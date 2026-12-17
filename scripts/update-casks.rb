@@ -258,7 +258,7 @@ when "opensurge"
   end
   raise "No complete stable OpenSurge release found" unless release
 
-  mapping = ARCHITECTURES.fetch("casks").fetch("opensurge")
+  mapping = ARCHITECTURES.fetch("default").merge(ARCHITECTURES.fetch("casks", {}).fetch("opensurge", {}))
   manifest_asset = asset(release, /\ASHA256SUMS\z/)
   raise "OpenSurge release is missing SHA256SUMS" unless manifest_asset
   manifest = download_text(manifest_asset.fetch("browser_download_url"))
