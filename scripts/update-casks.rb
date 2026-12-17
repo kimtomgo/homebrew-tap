@@ -74,7 +74,7 @@ def download_text(url)
         "User-Agent" => "kimtomgo-homebrew-tap",
         open_timeout: 10,
         read_timeout: 30
-      )(&:read)
+      ) { |io| io.read }
     rescue OpenURI::HTTPError => e
       status = e.io.status.first.to_i
       raise unless retryable_status?(status) && attempts < 3
