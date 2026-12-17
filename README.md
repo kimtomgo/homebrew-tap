@@ -30,7 +30,7 @@ and automatically Squash-merged after the required checks pass.
 
 The audit workflow runs Ruby syntax checks, parser regression tests, and this
 tap's asset-integrity check. The latter scans every Ruby Cask in `Casks/`,
-downloads supported GitHub Release assets, and verifies SHA-256.
+downloads supported GitHub Release assets, restricts URL authorities and HTTPS redirects, caps downloaded assets at 1 GiB, and verifies SHA-256.
 
 The custom asset checker is intentionally **not** a general Homebrew Cask DSL
 parser. It currently supports:
