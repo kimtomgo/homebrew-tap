@@ -5,6 +5,7 @@ on:
     paths:
       - "Casks/**"
       - "scripts/**"
+      - "metadata/**"
       - ".github/workflows/**"
   push:
     branches: [main]
