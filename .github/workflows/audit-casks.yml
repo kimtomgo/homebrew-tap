@@ -19,9 +19,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: cask-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   audit:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - name: Check out tap
         uses: actions/checkout@v4
