@@ -252,12 +252,12 @@ when "nagram-macos"
 
 when "lx-music"
   release = releases("lyswhut/lx-music-desktop").find do |item|
-    !item["prerelease"] && asset(item, /-arm64\\.dmg\\z/) && asset(item, /-x64\\.dmg\\z/)
+    !item["prerelease"] && asset(item, /-arm64\.dmg\\z/) && asset(item, /-x64\.dmg\\z/)
   end
   raise "No complete stable LX Music macOS release found" unless release
 
-  arm = asset(release, /-arm64\\.dmg\\z/)
-  intel = asset(release, /-x64\\.dmg\\z/)
+  arm = asset(release, /-arm64\.dmg\\z/)
+  intel = asset(release, /-x64\.dmg\\z/)
   version = release.fetch("tag_name").delete_prefix("v")
   content = <<~RUBY
     cask "lx-music" do
