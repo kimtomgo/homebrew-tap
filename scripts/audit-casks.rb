@@ -2,11 +2,26 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "open3"
 require "tmpdir"
 require "uri"
 
 ROOT = File.expand_path("..", __dir__)
+ARCHITECTURES_PATH = File.join(ROOT, "metadata", "architectures.json")
+MAX_ASSET_SIZE = 1_073_741_824
+REDIRECT_HOSTS = %w[github.com release-assets.githubusercontent.com objects.githubusercontent.com github-releases.githubusercontent.com].freeze
+
+def architecture_mapping(cask)
+  config = JSON.parse(File.read(ARCHITECTURES_PATH))
+  mapping = config.fetch("default").merge(config.fetch("casks", {}).fetch(cask, {}))
+  unless mapping.keys.sort == %w[arm intel] && mapping.values.all? { |value| value.is_a?(String) && value.match?(/\\A[a-zA-Z0-9._-]+\\z/) } && mapping.values.uniq.length == 2
+    fail!("#{cask}: invalid architecture mapping in metadata/architectures.json")
+  end
+  mapping
+rescue JSON::ParserError, KeyError => e
+  fail!("Invalid architecture mapping: #{e.message}")
+end
 
 def fail!(message)
   raise ArgumentError, message
@@ -15,7 +30,7 @@ end
 # A deliberately small parser for the URL/SHA subset used by this tap.
 # It is not a general Homebrew Cask DSL parser. Unknown URL-bearing blocks
 # and unsupported declarations are rejected rather than guessed.
-def parse_cask(source, cask)
+def parse_cask(source, cask, arch_mapping = architecture_mapping(cask))
   lines = source.lines
   stack = []
   version_values = []
@@ -114,7 +129,7 @@ def parse_cask(source, cask)
     plans << [nil, expand_url(top_urls.first, version, nil, cask), hashes.fetch("default")]
   elsif top_urls.length == 1 && hashes.keys.sort == %w[arm intel] &&
         top_urls.first.include?("\#{version}") && top_urls.first.include?("\#{arch}")
-    { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
+    arch_mapping.each do |arch, asset_arch|
       plans << [arch, expand_url(top_urls.first, version, asset_arch, cask), hashes.fetch(arch)]
     end
   else
@@ -150,10 +165,19 @@ def verify_asset!(cask, url, expected)
     file = File.join(dir, "asset")
     stdout, stderr, status = Open3.capture3(
       "curl", "--fail", "--location", "--silent", "--show-error",
+      "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "5",
       "--retry", "3", "--retry-all-errors", "--connect-timeout", "20",
-      "--max-time", "900", "--output", file, url
+      "--max-time", "900", "--max-filesize", MAX_ASSET_SIZE.to_s,
+      "--output", file, "--write-out", "%{url_effective}", url
     )
-    fail!("#{cask}: asset download failed: #{stderr.strip} #{stdout.strip}") unless status.success?
+    fail!("#{cask}: asset download failed: #{stderr.strip}") unless status.success?
+    final_uri = URI(stdout.strip)
+    unless final_uri.scheme == "https" && REDIRECT_HOSTS.include?(final_uri.host) &&
+           final_uri.userinfo.nil? && final_uri.port == 443
+      fail!("#{cask}: unsafe redirect destination: #{stdout.strip}")
+    end
+    size = File.size(file)
+    fail!("#{cask}: asset exceeds #{MAX_ASSET_SIZE} bytes") if size > MAX_ASSET_SIZE
     actual = Digest::SHA256.file(file).hexdigest
     fail!("#{cask}: SHA-256 mismatch (expected #{expected}, got #{actual})") unless actual == expected.downcase
     puts "PASS #{cask}: SHA-256 #{actual}"
