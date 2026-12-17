@@ -12,6 +12,7 @@ Add the tap:
 
 ```sh
 brew tap kimtomgo/tap
+brew trust kimtomgo/tap
 ```
 
 Install an individual application:
@@ -29,8 +30,11 @@ To update installed applications:
 
 ```sh
 brew update
-brew upgrade --cask
+brew upgrade --cask reza loon nagram-qt lx-music opensurge
 ```
+
+This upgrades only the Casks listed above. To upgrade every outdated Cask
+installed on your Mac, you can instead run `brew upgrade --cask`.
 
 ## Available Casks
 
