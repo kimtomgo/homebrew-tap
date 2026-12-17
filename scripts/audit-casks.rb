@@ -56,11 +56,13 @@ verify_asset!("reza (ARM64)", arm_url, arm_sha)
 verify_asset!("reza (Intel)", intel_url, intel_sha)
 
 lx_music = read_cask("lx-music")
+lx_version = lx_music.match(/^\s*version "([^"]+)"/)&.captures&.first
 lx_arm_sha = lx_music.match(/sha256 arm:\s*"([0-9a-f]{64})"/i)&.captures&.first
 lx_intel_sha = lx_music.match(/intel:\s*"([0-9a-f]{64})"/i)&.captures&.first
-lx_arm_url = lx_music.match(/on_arm do\s+url "([^"]+)"/m)&.captures&.first
-lx_intel_url = lx_music.match(/on_intel do\s+url "([^"]+)"/m)&.captures&.first
-fail!("lx-music: missing ARM/Intel URL or SHA-256 stanza") unless [lx_arm_sha, lx_intel_sha, lx_arm_url, lx_intel_url].all?
+lx_url_template = lx_music.match(/^\s*url "([^"]+)"/)&.captures&.first
+fail!("lx-music: missing version, URL template, or ARM/Intel SHA-256 stanza") unless [lx_version, lx_arm_sha, lx_intel_sha, lx_url_template].all?
+lx_arm_url = lx_url_template.gsub("\#{version}", lx_version).gsub("\#{arch}", "arm64")
+lx_intel_url = lx_url_template.gsub("\#{version}", lx_version).gsub("\#{arch}", "x64")
 verify_asset!("lx-music (ARM64)", lx_arm_url, lx_arm_sha)
 verify_asset!("lx-music (Intel)", lx_intel_url, lx_intel_sha)
 
