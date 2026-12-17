@@ -99,10 +99,13 @@ def parse_cask(source, cask)
     if hashes.key?("default")
       fail!("#{cask}: a single SHA is valid only with exactly one architecture URL block") unless actual_arches.length == 1
       arch = actual_arches.first
-      plans << [arch, expand_url(arch_urls.fetch(arch.to_sym), version, nil, cask), hashes.fetch("default")]
+      template = arch_urls.fetch(arch.to_sym)
+      fail!("#{cask}: dynamic URL interpolation is unsupported in architecture blocks") if template.include?("\\#{")
+      plans << [arch, expand_url(template, version, nil, cask), hashes.fetch("default")]
     else
       fail!("#{cask}: URL architecture blocks must exactly match declared architecture SHA values") unless actual_arches == hashes.keys.sort
       arch_urls.each do |arch, template|
+        fail!("#{cask}: dynamic URL interpolation is unsupported in architecture blocks") if template.include?("\\#{")
         plans << [arch.to_s, expand_url(template, version, nil, cask), hashes.fetch(arch.to_s)]
       end
     end
@@ -116,7 +119,7 @@ def parse_cask(source, cask)
     fail!("#{cask}: unsupported or ambiguous URL/SHA layout")
   end
 
-  fail!("#{cask}: parsed URL count does not match declared URL count") unless plans.length == url_count
+  fail!("#{cask}: parsed URL count does not match declared URL count") unless top_urls.length + arch_urls.length == url_count
   plans
 end
 
