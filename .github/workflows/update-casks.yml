@@ -31,7 +31,6 @@ jobs:
           - reza
           - loon
           - nagram-macos
-          - nagram-linux
           - lx-music
     steps:
       - name: Check out tap
@@ -67,7 +66,7 @@ jobs:
             - Release metadata is read from the upstream GitHub Releases API.
             - Assets must expose a SHA-256 digest.
             - Reza updates are cross-checked against upstream SHA256SUMS.txt.
-            - Nagram macOS and Linux artifacts are tracked independently.
+            - Nagram macOS releases are tracked as a Casks.
 
             Review the diff and checks before merging.
         env:
