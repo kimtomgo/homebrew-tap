@@ -100,20 +100,20 @@ def parse_cask(source, cask)
       fail!("#{cask}: a single SHA is valid only with exactly one architecture URL block") unless actual_arches.length == 1
       arch = actual_arches.first
       template = arch_urls.fetch(arch.to_sym)
-      fail!("#{cask}: dynamic URL interpolation is unsupported in architecture blocks") if template.include?("\\#{")
+      fail!("#{cask}: dynamic URL interpolation is unsupported in architecture blocks") if template.include?("\#{")
       plans << [arch, expand_url(template, version, nil, cask), hashes.fetch("default")]
     else
       fail!("#{cask}: URL architecture blocks must exactly match declared architecture SHA values") unless actual_arches == hashes.keys.sort
       arch_urls.each do |arch, template|
-        fail!("#{cask}: dynamic URL interpolation is unsupported in architecture blocks") if template.include?("\\#{")
+        fail!("#{cask}: dynamic URL interpolation is unsupported in architecture blocks") if template.include?("\#{")
         plans << [arch.to_s, expand_url(template, version, nil, cask), hashes.fetch(arch.to_s)]
       end
     end
   elsif top_urls.length == 1 && hashes.key?("default")
-    fail!("#{cask}: dynamic URL interpolation is unsupported for a single SHA") if top_urls.first.include?("\\#{")
+    fail!("#{cask}: dynamic URL interpolation is unsupported for a single SHA") if top_urls.first.include?("\#{")
     plans << [nil, expand_url(top_urls.first, version, nil, cask), hashes.fetch("default")]
   elsif top_urls.length == 1 && hashes.keys.sort == %w[arm intel] &&
-        top_urls.first.include?("\\#{version}") && top_urls.first.include?("\\#{arch}")
+        top_urls.first.include?("\#{version}") && top_urls.first.include?("\#{arch}")
     { "arm" => "arm64", "intel" => "x64" }.each do |arch, asset_arch|
       plans << [arch, expand_url(top_urls.first, version, asset_arch, cask), hashes.fetch(arch)]
     end
