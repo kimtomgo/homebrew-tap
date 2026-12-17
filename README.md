@@ -6,6 +6,7 @@ Personal Homebrew tap maintained by [@kimtomgo](https://github.com/kimtomgo).
 
 ```sh
 brew tap kimtomgo/tap
+brew trust kimtomgo/tap
 brew install --cask reza
 brew install --cask loon
 brew install --cask nagram-qt
