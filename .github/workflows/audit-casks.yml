@@ -2,11 +2,6 @@ name: Audit Homebrew Casks
 
 on:
   pull_request:
-    paths:
-      - "Casks/**"
-      - "scripts/**"
-      - "metadata/**"
-      - ".github/workflows/**"
   push:
     branches: [main]
     paths:
