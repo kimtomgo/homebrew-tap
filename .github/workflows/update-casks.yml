@@ -68,3 +68,19 @@ jobs:
             - Nagram macOS and Linux artifacts are tracked independently.
 
             Review the diff and checks before merging.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        id: cpr
+
+      - name: Enable auto-merge after required checks
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ steps.cpr.outputs.pull-request-url }}
+        run: |
+          AUTO_MERGE="$(gh api repos/${GITHUB_REPOSITORY} --jq '.allow_auto_merge')"
+          if [ "$AUTO_MERGE" != "true" ]; then
+            echo "::notice::Repository Allow auto-merge is disabled; PR left open."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
