@@ -288,26 +288,6 @@ when "lx-music"
   changed = write("Casks/lx-music.rb", content)
   changed = write_release_metadata("lx-music", release, arm, "stable") || changed
 
-when "nagram-linux"
-  release = releases("NextAlone/Nagram-Qt").find { |item| asset(item, /-linux-x86_64\.tar\.xz\z/) }
-  raise "No Nagram Linux x86_64 tar.xz release found" unless release
-
-  item = asset(release, /-linux-x86_64\.tar\.xz\z/)
-  data = {
-    upstream: "NextAlone/Nagram-Qt",
-    platform: "linux-x86_64",
-    version: release.fetch("tag_name").delete_prefix("v"),
-    channel: release_channel(release, item),
-    prerelease: release.fetch("prerelease"),
-    published_at: release.fetch("published_at"),
-    release_url: release.fetch("html_url"),
-    asset: item.fetch("name"),
-    url: item.fetch("browser_download_url"),
-    sha256: digest!(item),
-    note: "Metadata tracker only; not a Homebrew macOS Cask or a Linux install formula."
-  }
-  changed = write("metadata/nagram-linux.json", JSON.pretty_generate(data) + "\n")
-
 else
   raise "Unsupported APP=#{APP.inspect}"
 end
