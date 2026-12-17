@@ -158,6 +158,16 @@ rescue URI::InvalidURIError => e
   fail!("#{cask}: invalid asset URL: #{e.message}")
 end
 
+def validate_redirect_url!(url, cask)
+  uri = URI(url)
+  unless uri.scheme == "https" && REDIRECT_HOSTS.include?(uri.host) &&
+         uri.userinfo.nil? && uri.query.nil? && uri.fragment.nil? && uri.port == 443
+    fail!("#{cask}: unsafe redirect destination: #{url}")
+  end
+rescue URI::InvalidURIError => e
+  fail!("#{cask}: invalid redirect URL: #{e.message}")
+end
+
 def verify_asset!(cask, url, expected)
   fail!("#{cask}: invalid SHA-256: #{expected}") unless expected.match?(/\A[0-9a-f]{64}\z/i)
 
@@ -172,11 +182,7 @@ def verify_asset!(cask, url, expected)
       "--output", file, "--write-out", "%{url_effective}", url
     )
     fail!("#{cask}: asset download failed: #{stderr.strip}") unless status.success?
-    final_uri = URI(stdout.strip)
-    unless final_uri.scheme == "https" && REDIRECT_HOSTS.include?(final_uri.host) &&
-           final_uri.userinfo.nil? && final_uri.port == 443
-      fail!("#{cask}: unsafe redirect destination: #{stdout.strip}")
-    end
+    validate_redirect_url!(stdout.strip, cask)
     size = File.size(file)
     fail!("#{cask}: asset exceeds #{MAX_ASSET_SIZE} bytes") if size > MAX_ASSET_SIZE
     actual = Digest::SHA256.file(file).hexdigest
