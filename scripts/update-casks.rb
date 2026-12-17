@@ -261,23 +261,26 @@ when "lx-music"
   version = release.fetch("tag_name").delete_prefix("v")
   content = <<~RUBY
     cask "lx-music" do
+      arch arm: "arm64", intel: "x64"
+
       version "#{version}"
       sha256 arm:   "#{digest!(arm)}",
              intel: "#{digest!(intel)}"
 
-      on_arm do
-        url "#{arm.fetch("browser_download_url")}"
-      end
+      url "https://github.com/lyswhut/lx-music-desktop/releases/download/v#{version}/lx-music-desktop-#{version}-#{arch}.dmg"
+      name "LX Music Assistant Desktop Edition"
+      name "洛雪音乐助手桌面版"
+      desc "Music app based on Electron & Vue"
+      homepage "https://github.com/lyswhut/lx-music-desktop/"
 
-      on_intel do
-        url "#{intel.fetch("browser_download_url")}"
-      end
+      depends_on macos: ">= :big_sur"
 
-      name "LX Music"
-      desc "Cross-platform music player"
-      homepage "https://github.com/lyswhut/lx-music-desktop"
+      app "lx-music-desktop.app"
 
-      app "LX Music.app"
+      zap trash: [
+        "~/Library/Application Support/lx-music-desktop",
+        "~/Library/Logs/lx-music-desktop",
+      ]
 
       auto_updates true
     end
