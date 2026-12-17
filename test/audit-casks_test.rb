@@ -67,7 +67,7 @@ class AuditCasksTest < Minitest::Test
              intel: "#{SHA_INTEL}"
       url "https://github.com/acme/app/releases/download/v#{version}/app-#{arch}.dmg"
     RUBY
-    body = body.gsub("#{SHA_ARM}", SHA_ARM).gsub("#{SHA_INTEL}", SHA_INTEL)
+    body = body.gsub('#{SHA_ARM}', SHA_ARM).gsub('#{SHA_INTEL}', SHA_INTEL)
     plans = parse_cask(cask(body), "fixture")
     assert_equal %w[arm intel], plans.map(&:first).sort
     assert plans.any? { |plan| plan[1].end_with?("app-arm64.dmg") }
@@ -117,7 +117,7 @@ class AuditCasksTest < Minitest::Test
       sha256 "#{SHA_ONE}"
       url "https://github.com/acme/app/releases/download/v#{version}/app.dmg"
     RUBY
-    source = cask(body.gsub("#{SHA_ONE}", SHA_ONE))
+    source = cask(body.gsub('#{SHA_ONE}', SHA_ONE))
     assert_raises(ArgumentError) { parse_cask(source, "fixture") }
   end
 
