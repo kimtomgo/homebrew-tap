@@ -109,6 +109,39 @@ def digest!(item)
   digest.delete_prefix("sha256:")
 end
 
+def release_channel(release, item)
+  identity = [release.fetch("tag_name"), item.fetch("name")].join(" ")
+  channels = {
+    "alpha" => /(?:^|[^a-z])alpha(?:\d|[^a-z]|$)/i,
+    "beta" => /(?:^|[^a-z])beta(?:\d|[^a-z]|$)/i,
+    "rc" => /(?:^|[^a-z])(?:rc|release[-_. ]?candidate)(?:\d|[^a-z]|$)/i
+  }.select { |_channel, pattern| identity.match?(pattern) }.keys
+
+  raise "Ambiguous release channel for #{identity.inspect}: #{channels.join(', ')}" if channels.length > 1
+
+  channel = channels.first || "stable"
+  if release["prerelease"] && channel == "stable"
+    raise "GitHub marks #{release.fetch('tag_name')} as prerelease, but tag/asset has no alpha, beta, or rc marker"
+  end
+
+  channel
+end
+
+def write_release_metadata(app, release, item, channel)
+  data = {
+    upstream: release.fetch("html_url"),
+    tag: release.fetch("tag_name"),
+    channel: channel,
+    prerelease: release.fetch("prerelease"),
+    published_at: release.fetch("published_at"),
+    asset: item.fetch("name"),
+    url: item.fetch("browser_download_url"),
+    sha256: digest!(item)
+  }
+  path = "metadata/releases/#{app}.json"
+  write(path, JSON.pretty_generate(data) + "\n")
+end
+
 def write(path, content)
   FileUtils.mkdir_p(File.dirname(path))
   old = File.exist?(path) ? File.read(path) : nil
@@ -165,6 +198,7 @@ when "reza"
     end
   RUBY
   changed = write("Casks/reza.rb", content)
+  changed = write_release_metadata("reza", release, arm, "stable") || changed
 
 when "loon"
   release = releases("Loon0x00/Loon4Mac").find { |item| asset(item, /\.dmg\z/) }
@@ -188,6 +222,8 @@ when "loon"
     end
   RUBY
   changed = write("Casks/loon.rb", content)
+  channel = release_channel(release, item)
+  changed = write_release_metadata("loon", release, item, channel) || changed
 
 when "nagram-macos"
   release = releases("NextAlone/Nagram-Qt").find { |item| asset(item, /-macos\.dmg\z/) }
@@ -211,6 +247,8 @@ when "nagram-macos"
     end
   RUBY
   changed = write("Casks/nagram-qt.rb", content)
+  channel = release_channel(release, item)
+  changed = write_release_metadata("nagram-macos", release, item, channel) || changed
 
 when "nagram-linux"
   release = releases("NextAlone/Nagram-Qt").find { |item| asset(item, /-linux-x86_64\.tar\.xz\z/) }
@@ -221,6 +259,10 @@ when "nagram-linux"
     upstream: "NextAlone/Nagram-Qt",
     platform: "linux-x86_64",
     version: release.fetch("tag_name").delete_prefix("v"),
+    channel: release_channel(release, item),
+    prerelease: release.fetch("prerelease"),
+    published_at: release.fetch("published_at"),
+    release_url: release.fetch("html_url"),
     asset: item.fetch("name"),
     url: item.fetch("browser_download_url"),
     sha256: digest!(item),
