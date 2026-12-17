@@ -61,12 +61,14 @@ class AuditCasksTest < Minitest::Test
   end
 
   def test_arch_interpolated_url_with_two_hashes_is_supported
-    plans = parse_cask(cask(<<~RUBY), "fixture")
+    body = <<~'RUBY'
       version "1.0"
       sha256 arm:   "#{SHA_ARM}",
              intel: "#{SHA_INTEL}"
-      url "https://github.com/acme/app/releases/download/v\\#{version}/app-\\#{arch}.dmg"
+      url "https://github.com/acme/app/releases/download/v#{version}/app-#{arch}.dmg"
     RUBY
+    body = body.gsub("#{SHA_ARM}", SHA_ARM).gsub("#{SHA_INTEL}", SHA_INTEL)
+    plans = parse_cask(cask(body), "fixture")
     assert_equal %w[arm intel], plans.map(&:first).sort
     assert plans.any? { |plan| plan[1].end_with?("app-arm64.dmg") }
     assert plans.any? { |plan| plan[1].end_with?("app-x64.dmg") }
@@ -110,11 +112,12 @@ class AuditCasksTest < Minitest::Test
   end
 
   def test_dynamic_url_is_rejected
-    source = cask(<<~RUBY)
+    body = <<~'RUBY'
       version "1.0"
       sha256 "#{SHA_ONE}"
-      url "https://github.com/acme/app/releases/download/v\\#{version}/app.dmg"
+      url "https://github.com/acme/app/releases/download/v#{version}/app.dmg"
     RUBY
+    source = cask(body.gsub("#{SHA_ONE}", SHA_ONE))
     assert_raises(ArgumentError) { parse_cask(source, "fixture") }
   end
 
