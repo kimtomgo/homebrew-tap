@@ -16,12 +16,18 @@ permissions:
 
 jobs:
   audit:
-    # Homebrew's native Cask audit requires macOS and a working Homebrew install.
-    runs-on: macos-14
+    # Keep CI on Ubuntu; Homebrew supports running Cask audits on Linux.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+        with:
+          core: true
+          cask: true
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
