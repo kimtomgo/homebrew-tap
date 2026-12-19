@@ -457,7 +457,7 @@ def process(path, release_payload: nil)
   end
   updated = replace_sha(updated, selected)
   updated = replace_static_urls(updated, selected)
-  updated.gsub!(/^# tap-allow-retag:.*\\n?/, "") if retag_upgrade
+  updated.gsub!(/^# tap-allow-retag:.*\n?/, "") if retag_upgrade
 
   return [:unchanged, "already at #{new_version}"] if updated == content
   File.write(path, updated)
@@ -500,10 +500,10 @@ if $PROGRAM_NAME == __FILE__
         Dir.mkdir(token_dir) unless Dir.exist?(token_dir)
         old_meta = extract_metadata(before)
         new_meta = extract_metadata(after)
-        old_url = before[/^\\s*url\\s+"([^"]+)"/, 1]
-        new_url = after[/^\\s*url\\s+"([^"]+)"/, 1]
-        old_build = before[/^# tap-build: (\\d+)\\s*$/, 1]
-        new_build = after[/^# tap-build: (\\d+)\\s*$/, 1]
+        old_url = before[/^\s*url\s+"([^"]+)"/, 1]
+        new_url = after[/^\s*url\s+"([^"]+)"/, 1]
+        old_build = before[/^# tap-build: (\d+)\s*$/, 1]
+        new_build = after[/^# tap-build: (\d+)\s*$/, 1]
         manifest = {
           token: token, updated_at: Time.now.utc.iso8601,
           old_version: old_meta[:version], new_version: new_meta[:version],
