@@ -13,6 +13,7 @@ cask "loon" do
   name "Loon"
   desc "Network proxy client for macOS"
   homepage "https://github.com/Loon0x00/Loon4Mac"
+  depends_on :macos
   app "Loon.app"
   auto_updates true
 end

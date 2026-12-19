@@ -13,6 +13,7 @@ cask "nagram-qt" do
   name "Nagram Desktop"
   desc "Unofficial Telegram Desktop client"
   homepage "https://github.com/NextAlone/Nagram-Qt"
+  depends_on :macos
 
   app "Nagram Desktop.app"
 

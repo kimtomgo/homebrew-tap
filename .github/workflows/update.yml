@@ -10,16 +10,11 @@ on:
       - "Casks/**"
       - "Formula/**"
   schedule:
-    - cron: "17 5 * * *"
+    - cron: "17 21 * * *"
   workflow_dispatch:
-    inputs:
-      packages:
-        description: "Package tokens separated by spaces (blank = all)"
-        required: false
-        type: string
 
-permissions:
-  contents: write
+permissions: {}
+
 
 concurrency:
   group: tap-updater-main
@@ -27,18 +22,21 @@ concurrency:
 
 jobs:
   update:
-    runs-on: ubuntu-slim
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 20
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: main
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: true
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.3"
 
@@ -53,23 +51,10 @@ jobs:
       - name: Fetch upstream releases and update definitions
         id: update
         env:
-          GITHUB_TOKEN: ${{ secrets.homebrew_tap_secret }}
-          PACKAGES: ${{ inputs.packages }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if [[ -n "$PACKAGES" ]]; then
-            read -r -a package_args <<< "$PACKAGES"
-            ruby scripts/update.rb "${package_args[@]}"
-          else
-            ruby scripts/update.rb
-          fi
-
-      - name: Fail run when any package update failed
-        if: always() && steps.update.outputs.failed != ''
-        env:
-          FAILED: ${{ steps.update.outputs.failed }}
-        run: |
-          echo "Updater failures: $FAILED" >&2
-          exit 1
+          set -euo pipefail
+          ruby scripts/update.rb
 
       - name: Commit directly to main
         if: steps.update.outputs.changed != ''
@@ -77,19 +62,52 @@ jobs:
           CHANGED: ${{ steps.update.outputs.changed }}
           COMMIT_DETAILS: ${{ steps.update.outputs.commit_details }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mapfile -t changed_files <<< "$CHANGED"
-          git add -- "${changed_files[@]}"
+          filtered_files=()
+          for file in "${changed_files[@]}"; do
+            [[ -n "$file" ]] && filtered_files+=("$file")
+          done
+          if [[ "${#filtered_files[@]}" -eq 0 ]]; then
+            echo "No changed paths were reported; nothing to commit."
+            exit 0
+          fi
+          git add -A -- "${filtered_files[@]}"
           git diff --cached --quiet && exit 0
+          if [[ -z "${COMMIT_DETAILS//[[:space:]]/}" ]]; then
+            COMMIT_DETAILS="$(git diff --cached --name-only)"
+          fi
+          {
+            echo "### Commit details"
+            printf '%s\n' "$COMMIT_DETAILS"
+          } >> "$GITHUB_STEP_SUMMARY"
           git commit -m "chore: update Homebrew packages" -m "$COMMIT_DETAILS"
           for attempt in 1 2 3; do
             git fetch origin main
-            git rebase origin/main
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "Rebase conflict while updating main; refusing to overwrite or retry an unresolved conflict." >&2
+              exit 1
+            fi
             if git push origin HEAD:main; then
               exit 0
             fi
-            sleep "$((attempt * 2))"
+            if [[ "$attempt" -lt 3 ]]; then
+              sleep "$((attempt * 2))"
+            fi
           done
-          echo "Unable to push update after 3 attempts." >&2
+          echo "Unable to push update after 3 attempts; inspect remote permissions and branch protection." >&2
+          exit 1
+
+      - name: Fail run when any package update failed
+        if: always() && steps.update.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.update.outputs.failed }}
+        run: |
+          set -euo pipefail
+          echo "Updater failures: $FAILED" >&2
+          echo "### Package update failures" >> "$GITHUB_STEP_SUMMARY"
+          echo "$FAILED" >> "$GITHUB_STEP_SUMMARY"
           exit 1

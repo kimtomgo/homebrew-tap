@@ -14,6 +14,7 @@ class NagramQt < Formula
   license "GPL-3.0-only"
 
   depends_on :linux
+  depends_on arch: :x86_64
 
   def install
     libexec.install Dir["*"]

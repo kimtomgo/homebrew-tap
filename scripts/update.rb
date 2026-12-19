@@ -7,6 +7,8 @@ require "uri"
 require "socket"
 require "timeout"
 require "openssl"
+require "time"
+require "rubygems/version"
 
 ROOT = File.expand_path("..", __dir__)
 API_HEADERS = {
@@ -16,25 +18,98 @@ API_HEADERS = {
 }.freeze
 SHA256_RE = /\A[0-9a-f]{64}\z/i # strict upstream SHA-256 validation
 
-def get_json(url)
-  uri = URI(url)
+def api_request(uri)
   3.times do |attempt|
     begin
       request = Net::HTTP::Get.new(uri, API_HEADERS)
       request["Authorization"] = "Bearer #{ENV['GITHUB_TOKEN']}" if ENV["GITHUB_TOKEN"]
       response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
                                  open_timeout: 10, read_timeout: 30) { |http| http.request(request) }
-      unless response.is_a?(Net::HTTPSuccess)
+      return response if response.is_a?(Net::HTTPSuccess)
+
+      unless retryable_response?(response)
         raise "GitHub API HTTP #{response.code}: #{response.body.to_s[0, 300]}"
       end
-      return JSON.parse(response.body)
-    rescue StandardError
-      raise if attempt == 2
+      raise "GitHub API HTTP #{response.code} after 3 attempts" if attempt == 2
+
+      sleep(retry_delay_for_response(response, attempt))
+    rescue IOError, EOFError, SocketError, SystemCallError, Timeout::Error,
+           Net::HTTPBadResponse, Net::ProtocolError, OpenSSL::SSL::SSLError => error
+      raise "GitHub API request failed after 3 attempts: #{error.class}: #{error.message}" if attempt == 2
       sleep(2**attempt)
     end
   end
 end
 
+def retryable_response?(response)
+  code = response.code.to_i
+  return true if code == 408 || code == 429 || code.between?(500, 599)
+  return false unless code == 403
+
+  response["retry-after"] || response["x-ratelimit-remaining"] == "0" ||
+    response.body.to_s.match?(/secondary rate limit|rate limit exceeded/i)
+end
+
+def retry_delay_for_response(response, attempt)
+  retry_after = response["retry-after"].to_s
+  return retry_delay(retry_after, attempt) unless retry_after.empty?
+
+  reset = response["x-ratelimit-reset"].to_s
+  return retry_delay([reset.to_i - Time.now.to_i, 0].max.to_s, attempt) if reset.match?(/\A\d+\z/)
+  return 30 if response.code.to_i == 403 && retryable_response?(response)
+
+  retry_delay("", attempt)
+end
+
+def retry_delay(value, attempt)
+  text = value.to_s.strip
+  if text.match?(/\A\d+\z/)
+    [text.to_i, 30].min
+  elsif !text.empty?
+    begin
+      [[(Time.httpdate(text) - Time.now).ceil, 0].max, 30].min
+    rescue ArgumentError
+      2**attempt
+    end
+  else
+    2**attempt
+  end
+end
+
+def get_json(url)
+  uri = URI(url)
+  response = api_request(uri)
+  JSON.parse(response.body)
+rescue JSON::ParserError => error
+  raise "Invalid JSON from GitHub API: #{error.message}"
+end
+
+def get_release_pages(url, max_pages: 10, request: method(:api_request))
+  uri = URI(url)
+  releases = []
+  max_pages.times do |page_index|
+    raise "Unexpected GitHub API pagination host: #{uri.host}" unless uri.host == "api.github.com"
+    response = request.call(uri)
+    payload = JSON.parse(response.body)
+    raise "Expected an array from GitHub Releases API" unless payload.is_a?(Array)
+    releases.concat(payload)
+    next_link = response["link"].to_s.split(",").find { |part| part.match?(/rel="next"/) }
+    break unless next_link
+    match = next_link.match(/<([^>]+)>/)
+    raise "Malformed GitHub API pagination Link header" unless match
+    next_uri = URI(match[1])
+    safe_release_path = next_uri.path.match?(%r{\A/repos/[^/]+/[^/]+/releases\z}) ||
+                        next_uri.path.match?(%r{\A/repositories/\d+/releases\z})
+    unless next_uri.scheme == "https" && next_uri.host == "api.github.com" && safe_release_path
+      raise "Unsafe GitHub API pagination URL: #{next_uri.host}#{next_uri.path}"
+    end
+    uri = next_uri
+    raise "GitHub Releases pagination exceeded #{max_pages} pages" if page_index == max_pages - 1
+  end
+  releases
+rescue JSON::ParserError => error
+  raise "Invalid JSON from GitHub Releases API: #{error.message}"
+end
 def rule(content, name)
   value = content[/^\s*# tap-#{Regexp.escape(name)}: (.+?)\s*$/, 1]
   return nil unless value
@@ -42,22 +117,45 @@ def rule(content, name)
 end
 
 def parse_assets(raw)
-  raw.split("|").to_h do |entry|
+  entries = raw.split("|", -1)
+  parsed = entries.map do |entry|
     key, pattern = entry.split("=", 2)
-    raise "Invalid asset rule: #{entry}" if key.to_s.empty? || pattern.to_s.empty?
+    unless %w[all arm intel].include?(key) && !pattern.to_s.empty?
+      raise "Invalid asset rule: #{entry}"
+    end
     [key, Regexp.new(pattern)]
   end
+  keys = parsed.map(&:first)
+  raise "Duplicate asset selector keys: #{keys.tally.select { |_key, count| count > 1 }.keys.join(', ')}" unless keys.uniq == keys
+
+  parsed.to_h
 end
 
 def fetch_text(url, http_request: nil, sleeper: ->(seconds) { sleep(seconds) })
   uri = URI(url)
   http_request ||= lambda do |request_uri, request|
-    Net::HTTP.start(request_uri.host, request_uri.port, use_ssl: request_uri.scheme == "https",
-                    open_timeout: 10, read_timeout: 30) { |http| http.request(request) }
+    body = +""
+    response = nil
+    Net::HTTP.start(request_uri.host, request_uri.port, use_ssl: true,
+                    open_timeout: 10, read_timeout: 30) do |http|
+      http.request(request) do |res|
+        response = res
+        if res.content_length && res.content_length > 5 * 1024 * 1024
+          raise "Checksum response exceeds 5 MiB limit"
+        end
+        res.read_body do |chunk|
+          raise "Checksum response exceeds 5 MiB limit" if body.bytesize + chunk.bytesize > 5 * 1024 * 1024
+          body << chunk
+        end
+      end
+    end
+    response.instance_variable_set(:@tap_body, body)
+    response
   end
 
   6.times do |redirect|
-    raise "Unsupported checksum URL scheme: #{uri.scheme}" unless %w[http https].include?(uri.scheme)
+    raise "Unsupported checksum URL scheme: #{uri.scheme}" unless uri.scheme == "https"
+    raise "Invalid checksum URL" if uri.host.to_s.empty? || uri.userinfo
     request = Net::HTTP::Get.new(uri)
     request["Accept"] = "application/octet-stream, text/plain, */*"
     request["User-Agent"] = API_HEADERS.fetch("User-Agent")
@@ -74,14 +172,13 @@ def fetch_text(url, http_request: nil, sleeper: ->(seconds) { sleep(seconds) })
         next
       end
 
-      retryable = response.code.to_i == 429 || response.code.to_i.between?(500, 599)
+      response = response.first if response.is_a?(Array)
+      retryable = retryable_response?(response)
       break unless retryable
       if attempt == 2
         raise "HTTP #{response.code} fetching checksum source after 3 attempts"
       end
-      retry_after = response["retry-after"].to_s
-      delay = retry_after.match?(/\\A\\d+\\z/) ? [retry_after.to_i, 30].min : 2**attempt
-      sleeper.call(delay)
+      sleeper.call(retry_delay_for_response(response, attempt))
     end
 
     if response.is_a?(Net::HTTPRedirection)
@@ -92,7 +189,15 @@ def fetch_text(url, http_request: nil, sleeper: ->(seconds) { sleep(seconds) })
       next
     end
     raise "HTTP #{response.code} fetching checksum source" unless response.is_a?(Net::HTTPSuccess)
-    return response.body.to_s.dup.force_encoding("UTF-8")
+    body = if response.instance_variable_defined?(:@tap_body)
+             response.instance_variable_get(:@tap_body)
+           elsif response.body
+             response.body.to_s
+           else
+             ""
+           end
+    raise "Checksum response exceeds 5 MiB limit" if body.bytesize > 5 * 1024 * 1024
+    return body.dup.force_encoding("UTF-8")
   end
 end
 
@@ -120,8 +225,9 @@ def checksum_from_text(text, asset_name)
     before, after = line.split(/#{escaped}/i, 2)
     right = after.to_s.scan(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/i)
     left = before.to_s.scan(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/i)
-    nearest = right.first || left.last
-    matches << nearest.downcase if nearest
+    candidates = right + left
+    raise "Ambiguous SHA256 entry for #{target}" if candidates.length > 1
+    matches << candidates.first.downcase if candidates.length == 1
   end
 
   matches.uniq!
@@ -129,7 +235,7 @@ def checksum_from_text(text, asset_name)
   matches.first
 end
 
-def upstream_digest(asset, release)
+def upstream_digest(asset, release, text_fetcher: method(:fetch_text))
   name = asset.fetch("name")
   digest = asset["digest"].to_s.sub(/\Asha256:/i, "")
   return [digest.downcase, "GitHub Release API assets[].digest"] if SHA256_RE.match?(digest)
@@ -139,31 +245,39 @@ def upstream_digest(asset, release)
     filename.match?(/\A(?:sha-?256(?:sum)?s?(?:[._-].*)?|checksums?(?:[._-].*)?|.*[._-]sha-?256(?:sum)?(?:[._-].*)?)\z/i) &&
       !filename.match?(/sha-?512|sha-?1|md5/i)
   end
+  discovered = []
   checksum_assets.each do |source|
     begin
-      value = checksum_from_text(fetch_text(source.fetch("browser_download_url")), name)
-      return [value, "GitHub Release checksum asset: #{source.fetch('name')}"] if value
+      body = text_fetcher.call(source.fetch("browser_download_url"))
     rescue StandardError => error
       warn "Checksum source #{source['name']} unavailable: #{error.message}"
+      next
     end
+    value = checksum_from_text(body, name)
+    discovered << [value, "GitHub Release checksum asset: #{source.fetch('name')}"] if value
   end
 
   [".sha256", ".sha256sum", ".sha256.txt", ".sha-256", ".sha256sum.txt"].each do |suffix|
     sidecar = Array(release["assets"]).find { |item| item["name"].casecmp?("#{name}#{suffix}") }
     next unless sidecar
     begin
-      body = fetch_text(sidecar.fetch("browser_download_url"))
-      value = checksum_from_text(body, name)
-      sidecar_hashes = body.scan(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/i).map(&:downcase).uniq
-      value ||= sidecar_hashes.first if sidecar_hashes.length == 1
-      return [value, "GitHub Release sidecar: #{sidecar.fetch('name')}"] if value && SHA256_RE.match?(value)
+      body = text_fetcher.call(sidecar.fetch("browser_download_url"))
     rescue StandardError => error
       warn "Checksum sidecar #{sidecar['name']} unavailable: #{error.message}"
+      next
     end
+    value = checksum_from_text(body, name)
+    hashes = body.scan(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/i).map(&:downcase).uniq
+    value ||= hashes.first if hashes.length == 1
+    discovered << [value, "GitHub Release sidecar: #{sidecar.fetch('name')}"] if value && SHA256_RE.match?(value)
   end
 
-  value = checksum_from_text(release["body"].to_s, name)
-  return [value, "GitHub Release notes (release body)"] if value
+  release_note_hash = checksum_from_text(release["body"].to_s, name)
+  discovered << [release_note_hash, "GitHub Release notes (release body)"] if release_note_hash
+  distinct = discovered.map(&:first).uniq
+  raise "Conflicting SHA256 values across upstream sources for #{name}" if distinct.length > 1
+  return [discovered.first.first, discovered.map(&:last).join('; ')] if distinct.length == 1
+
   raise "No valid upstream SHA256 found for #{name} (tried asset digest, release checksum files, sidecars, release notes)"
 end
 
@@ -232,6 +346,18 @@ def commit_detail(path)
   "#{token} #{version} #{digest_text}"
 end
 
+def validate_release_asset_url!(url, repo, asset_name)
+  uri = URI(url)
+  expected_path = "/#{repo}/releases/download/"
+  unless uri.scheme == "https" && uri.host == "github.com" && uri.port == 443 &&
+         uri.userinfo.nil? && uri.fragment.nil? && uri.path.start_with?(expected_path)
+    raise "Unsafe GitHub Release asset URL for #{asset_name}: expected github.com/#{repo}/releases/download/"
+  end
+  uri
+rescue URI::InvalidURIError
+  raise "Invalid GitHub Release asset URL for #{asset_name}"
+end
+
 def process(path, release_payload: nil)
   content = File.read(path, encoding: "UTF-8")
   repo = rule(content, "update")
@@ -253,9 +379,9 @@ def process(path, release_payload: nil)
   raw_rules = rule(content, "assets")
   return [:skipped, "no asset selectors"] unless raw_rules
 
-  payload = release_payload || get_json(api_source)
-  releases = payload.is_a?(Array) ? payload : [payload]
-  releases = releases.reject { |item| item["draft"] }
+  payload = release_payload || get_release_pages(api_source)
+  releases = (payload.is_a?(Array) ? payload : [payload]).reject { |item| item["draft"] }
+  releases.sort_by! { |item| item["published_at"].to_s }.reverse!
   return [:skipped, "no published releases found"] if releases.empty?
 
   selectors = parse_assets(raw_rules)
@@ -279,6 +405,18 @@ def process(path, release_payload: nil)
   match = tag.match(Regexp.new(version_pattern))
   raise "Tag #{tag} does not match version rule" unless match && match[1]
   new_version = match[1]
+  if old_version = extract_metadata(content).fetch(:version)
+    begin
+      if Gem::Version.new(new_version) < Gem::Version.new(old_version)
+        raise "Upstream version regression: #{old_version} -> #{new_version}"
+      end
+    rescue ArgumentError
+      # Non-standard versions are left to the package-specific tag rules.
+    end
+  end
+  selected.each_value do |asset|
+    validate_release_asset_url!(asset.fetch("browser_download_url"), repo, asset.fetch("name"))
+  end
   build_pattern = rule(content, "build-regex")
   build_match = build_pattern && tag.match(Regexp.new(build_pattern))
   new_build = build_match && Integer(build_match[1], 10)
@@ -334,17 +472,21 @@ if $PROGRAM_NAME == __FILE__
   
   changed = []
   changed_details = []
+  results = Hash.new(0)
+  results[:failed] = unknown.length
   files.each do |path|
     token = File.basename(path, ".rb")
     begin
       status, detail = process(path)
       puts "#{status.upcase}: #{token}: #{detail}"
+      results[status] += 1
       if status == :updated
         changed << path
         changed_details << commit_detail(path)
       end
     rescue StandardError => error
       warn "FAILED: #{token}: #{error.message}"
+      results[:failed] += 1
       failed << token
     end
   end
@@ -364,8 +506,11 @@ if $PROGRAM_NAME == __FILE__
   if ENV["GITHUB_STEP_SUMMARY"]
     File.open(ENV.fetch("GITHUB_STEP_SUMMARY"), "a") do |file|
       file.puts "### Homebrew tap update"
-      file.puts "- Updated: #{changed.length}"
-      file.puts "- Failed: #{failed.length}"
+      file.puts "- Updated: #{results[:updated]}"
+      file.puts "- Unchanged: #{results[:unchanged]}"
+      file.puts "- Skipped: #{results[:skipped]}"
+      file.puts "- Failed: #{results[:failed]}"
+      file.puts "- Checked: #{files.length}"
       file.puts "- Failures: #{failed.join(', ')}" unless failed.empty?
       unless changed_details.empty?
         file.puts ""
