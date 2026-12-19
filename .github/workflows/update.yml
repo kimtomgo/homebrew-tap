@@ -17,7 +17,7 @@ permissions: {}
 
 
 concurrency:
-  group: tap-updater-main
+  group: tap-updater-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
