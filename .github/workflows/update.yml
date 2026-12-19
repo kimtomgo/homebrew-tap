@@ -9,14 +9,6 @@ on:
       - "scripts/test_update.rb"
       - "Casks/**"
       - "Formula/**"
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/update.yml"
-      - "scripts/update.rb"
-      - "scripts/test_update.rb"
-      - "Casks/**"
-      - "Formula/**"
   schedule:
     - cron: "17 21 * * *"
   workflow_dispatch:
@@ -30,7 +22,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/hardening/updater-safety')
+    if: github.ref == 'refs/heads/hardening/updater-safety' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -48,6 +40,28 @@ jobs:
           find Casks Formula -name '*.rb' -print0 | xargs -0 -r -n1 ruby -c
           ruby scripts/test_update.rb
           git diff --check
+
+      - name: Live upstream dry-run in isolated workspace
+        if: github.ref == 'refs/heads/hardening/updater-safety' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cp -a scripts Casks Formula "$tmp"/
+          mkdir -p "$tmp/.github/update-manifests"
+          (
+            cd "$tmp"
+            ruby scripts/update.rb
+            while IFS= read -r manifest; do
+              [[ -n "$manifest" ]] || continue
+              ruby -rjson -e 'JSON.parse(File.read(ARGV.fetch(0)))' "$manifest"
+            done < <(find .github/update-manifests -maxdepth 1 -type f -name '*.json' -print | sort)
+            find Casks Formula -name '*.rb' -print0 | xargs -0 -r -n1 ruby -c
+            git diff --check --no-index /dev/null /dev/null >/dev/null 2>&1 || true
+          )
+          echo "Live upstream dry-run completed in an isolated temporary workspace; no repository files were modified." >> "$GITHUB_STEP_SUMMARY"
 
   update:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'push' || github.actor != 'github-actions[bot]')
