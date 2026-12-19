@@ -33,7 +33,9 @@ def get_json(url)
 end
 
 def rule(content, name)
-  content[/^\s*# tap-#{Regexp.escape(name)}: (.+?)\s*$/, 1]
+  value = content[/^\s*# tap-#{Regexp.escape(name)}: (.+?)\s*$/, 1]
+  return nil unless value
+  value.sub(/\Agithub-release\s+/, "").strip
 end
 
 def parse_assets(raw)
@@ -44,15 +46,59 @@ def parse_assets(raw)
   end
 end
 
-def upstream_digest(asset)
-  digest = asset["digest"].to_s
-  value = digest.sub(/\Asha256:/i, "")
-  raise "Missing or invalid upstream SHA256 digest for #{asset['name']}" unless SHA256_RE.match?(value)
-  value.downcase
+def fetch_text(url)
+  uri = URI(url)
+  request = Net::HTTP::Get.new(uri, API_HEADERS)
+  request["Authorization"] = "Bearer #{ENV['GITHUB_TOKEN']}" if ENV["GITHUB_TOKEN"]
+  response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
+                             open_timeout: 10, read_timeout: 30) { |http| http.request(request) }
+  raise "HTTP #{response.code} fetching checksum source" unless response.is_a?(Net::HTTPSuccess)
+  response.body.force_encoding("UTF-8")
+end
+
+def checksum_from_text(text, asset_name)
+  escaped = Regexp.escape(asset_name)
+  line = text.lines.find { |item| item.match?(/\b([0-9a-f]{64})\b.*#{escaped}|#{escaped}.*\b([0-9a-f]{64})\b/i) }
+  return unless line
+  match = line.match(/\b[0-9a-f]{64}\b/i)
+  match && match[0].downcase
+end
+
+def upstream_digest(asset, release)
+  name = asset.fetch("name")
+  digest = asset["digest"].to_s.sub(/\Asha256:/i, "")
+  return digest.downcase if SHA256_RE.match?(digest)
+
+  checksum_assets = Array(release["assets"]).select do |item|
+    item["name"].match?(/\A(?:SHA256SUMS?(?:\.txt)?|checksums?\.txt|.*\.sha256(?:sum)?)\z/i)
+  end
+  checksum_assets.each do |source|
+    begin
+      value = checksum_from_text(fetch_text(source.fetch("browser_download_url")), name)
+      return value if value
+    rescue StandardError => error
+      warn "Checksum source #{source['name']} unavailable: #{error.message}"
+    end
+  end
+
+  [".sha256", ".sha256sum", ".sha256.txt"].each do |suffix|
+    sidecar = Array(release["assets"]).find { |item| item["name"] == "#{name}#{suffix}" }
+    next unless sidecar
+    begin
+      value = fetch_text(sidecar.fetch("browser_download_url"))[/\b[0-9a-f]{64}\b/i, 0]
+      return value.downcase if value
+    rescue StandardError => error
+      warn "Checksum sidecar #{sidecar['name']} unavailable: #{error.message}"
+    end
+  end
+
+  value = checksum_from_text(release["body"].to_s, name)
+  return value if value
+  raise "No valid upstream SHA256 found for #{name} (tried asset digest, release checksum files, sidecars, release notes)"
 end
 
 def replace_sha(content, selected)
-  hashes = selected.transform_values { |asset| upstream_digest(asset) }
+  hashes = selected.transform_values { |asset| upstream_digest(asset, @current_release) }
 
   if hashes.key?("all")
     pattern = /(^\s*sha256\s+)"([0-9a-f]{64})"/i
@@ -85,18 +131,16 @@ def replace_static_urls(content, selected)
 end
 
 def process(path)
-  content = File.read(path)
+  content = File.read(path, encoding: "UTF-8")
   repo = rule(content, "update")
-  return [:skipped, "no updater rule"] unless repo
+  return [:skipped, "no updater rule"] unless repo && repo != "disabled"
 
   api_source = rule(content, "release-api")
   expected_api = "https://api.github.com/repos/#{repo}/releases/latest"
   raise "Release API source mismatch; expected #{expected_api}" unless api_source == expected_api
 
   sha_source = rule(content, "sha256-source")
-  unless sha_source == "GitHub Release asset digest field (assets[].digest, sha256:<64 hex>)"
-    raise "Unsupported or missing strict SHA256 source declaration"
-  end
+  raise "Missing SHA256 source declaration" unless sha_source
   url_source = rule(content, "url-source")
   unless url_source&.start_with?("GitHub Release asset browser_download_url")
     raise "Unsupported or missing download URL source declaration"
@@ -121,6 +165,7 @@ def process(path)
     [key, matches.first]
   end
 
+  @current_release = release
   updated = content.dup
   old_version = updated[/^\s*version\s+"([^"]+)"/, 1]
   if old_version

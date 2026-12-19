@@ -1,6 +1,11 @@
 name: Update Homebrew formulas and casks
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/update.yml"
+      - "scripts/update.rb"
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
@@ -64,6 +69,7 @@ jobs:
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew tap kimtomgo/tap "$GITHUB_WORKSPACE"
+          brew trust --tap kimtomgo/tap
           audited=()
           failed=()
           while IFS= read -r file; do
@@ -72,11 +78,9 @@ jobs:
             token="${token%.rb}"
             case "$file" in
               Casks/*.rb)
-                brew trust --cask "kimtomgo/tap/$token"
                 command=(brew audit --strict --online --cask "kimtomgo/tap/$token")
                 ;;
               Formula/*.rb)
-                brew trust --formula "kimtomgo/tap/$token"
                 command=(brew audit --strict --online "kimtomgo/tap/$token")
                 ;;
               *) echo "Unsupported package path: $file" >&2; failed+=("$file"); continue ;;
@@ -96,6 +100,14 @@ jobs:
             echo "- Failed: ${#failed[@]}"
             if (("${#failed[@]}" > 0)); then echo "- Skipped: ${failed[*]}"; fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail run when any package update failed
+        if: always() && steps.update.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.update.outputs.failed }}
+        run: |
+          echo "Updater failures: $FAILED" >&2
+          exit 1
 
       - name: Commit directly to main
         if: steps.audit.outputs.audited != ''
