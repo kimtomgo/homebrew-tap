@@ -8,7 +8,7 @@ require "socket"
 require "timeout"
 require "openssl"
 require "time"
-require "rubygems/version"
+require "rubygems/version"\nrequire "rbconfig"
 
 ROOT = File.expand_path("..", __dir__)
 API_HEADERS = {
@@ -410,8 +410,8 @@ def process(path, release_payload: nil)
       if Gem::Version.new(new_version) < Gem::Version.new(old_version)
         raise "Upstream version regression: #{old_version} -> #{new_version}"
       end
-    rescue ArgumentError
-      # Non-standard versions are left to the package-specific tag rules.
+    rescue ArgumentError => error
+      raise "Cannot safely compare non-standard versions #{old_version.inspect} and #{new_version.inspect}; add an explicit package comparison rule (#{error.message})"
     end
   end
   selected.each_value do |asset|
@@ -429,7 +429,15 @@ def process(path, release_payload: nil)
   version_upgrade = !same_version?(old_version, new_version)
   build_upgrade = !build_pattern.nil? && old_version == new_version &&
                   !new_build.nil? && (old_build.nil? || new_build > old_build)
-  unless version_upgrade || build_upgrade
+  raise "Upstream build regression: #{old_build} -> #{new_build}" if
+    !version_upgrade && !new_build.nil? && !old_build.nil? && new_build < old_build
+
+  retag_authorization = rule(content, "allow-retag")
+  if retag_authorization && retag_authorization != tag
+    raise "Retag authorization is for #{retag_authorization}, not #{tag}"
+  end
+  retag_upgrade = !version_upgrade && !build_upgrade && retag_authorization == tag
+  unless version_upgrade || build_upgrade || retag_upgrade
     detail = build_pattern ? "already at #{new_version}(#{old_build || 'unknown'}); no newer build" :
                              "already at #{new_version}; SHA-256 and URL refresh skipped"
     return [:unchanged, detail]
@@ -449,11 +457,14 @@ def process(path, release_payload: nil)
   end
   updated = replace_sha(updated, selected)
   updated = replace_static_urls(updated, selected)
+  updated.gsub!(/^# tap-allow-retag:.*\\n?/, "") if retag_upgrade
 
   return [:unchanged, "already at #{new_version}"] if updated == content
   File.write(path, updated)
   detail = if build_upgrade
              "#{new_version} build #{old_build || 'unknown'} -> #{new_build} (Homebrew version unchanged)"
+           elsif retag_upgrade
+             "#{new_version} retag authorized by tap-allow-retag: #{tag}"
            elsif old_version
              "#{old_version} -> #{new_version}"
            else
@@ -477,13 +488,38 @@ if $PROGRAM_NAME == __FILE__
   files.each do |path|
     token = File.basename(path, ".rb")
     begin
+      before = File.read(path, encoding: "UTF-8")
       status, detail = process(path)
-      puts "#{status.upcase}: #{token}: #{detail}"
-      results[status] += 1
       if status == :updated
+        unless system(RbConfig.ruby, "-c", path, out: File::NULL, err: File::NULL)
+          File.write(path, before)
+          raise "Generated Ruby definition failed syntax validation; change reverted"
+        end
+        after = File.read(path, encoding: "UTF-8")
+        token_dir = File.join(ROOT, ".github", "update-manifests")
+        Dir.mkdir(token_dir) unless Dir.exist?(token_dir)
+        old_meta = extract_metadata(before)
+        new_meta = extract_metadata(after)
+        old_url = before[/^\\s*url\\s+"([^"]+)"/, 1]
+        new_url = after[/^\\s*url\\s+"([^"]+)"/, 1]
+        old_build = before[/^# tap-build: (\\d+)\\s*$/, 1]
+        new_build = after[/^# tap-build: (\\d+)\\s*$/, 1]
+        manifest = {
+          token: token, updated_at: Time.now.utc.iso8601,
+          old_version: old_meta[:version], new_version: new_meta[:version],
+          old_build: old_build, new_build: new_build,
+          old_sha256: old_meta[:sha256], new_sha256: new_meta[:sha256],
+          old_url: old_url, new_url: new_url,
+          upstream_repo: rule(after, "update"),
+          upstream_tag: (new_url.to_s[%r{/releases/download/([^/]+)/}, 1])
+        }
+        File.write(File.join(token_dir, "#{token}.json"), JSON.pretty_generate(manifest) + "\\n")
         changed << path
+        changed << File.join(ROOT, ".github", "update-manifests", "#{token}.json")
         changed_details << commit_detail(path)
       end
+      puts "#{status.upcase}: #{token}: #{detail}"
+      results[status] += 1
     rescue StandardError => error
       warn "FAILED: #{token}: #{error.message}"
       results[:failed] += 1
