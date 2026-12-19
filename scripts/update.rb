@@ -323,6 +323,13 @@ def replace_static_urls(content, selected)
   end
 end
 
+def resolve_manifest_url(url, version)
+  return url unless url&.include?('#{version}')
+  raise "Cannot resolve version placeholder in manifest URL without a version" if version.nil?
+
+  url.gsub('#{version}', version)
+end
+
 def extract_metadata(content)
   version = content[/^\s*version\s+"([^"]+)"/, 1]
   sha256_values = content.scan(/^\s*sha256\s+(.+)$/i).flatten.flat_map do |line|
@@ -511,9 +518,10 @@ if $PROGRAM_NAME == __FILE__
           old_version: old_meta[:version], new_version: new_meta[:version],
           old_build: old_build, new_build: new_build,
           old_sha256: old_meta[:sha256], new_sha256: new_meta[:sha256],
-          old_url: old_url, new_url: new_url,
+          old_url: resolve_manifest_url(old_url, old_meta[:version]),
+          new_url: resolve_manifest_url(new_url, new_meta[:version]),
           upstream_repo: rule(after, "update"),
-          upstream_tag: (new_url.to_s[%r{/releases/download/([^/]+)/}, 1])
+          upstream_tag: tag
         }
         File.write(File.join(token_dir, "#{package_id}.json"), JSON.pretty_generate(manifest) + "\n")
         changed << path
