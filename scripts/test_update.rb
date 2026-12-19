@@ -278,6 +278,25 @@ class TapConfigurationTest < Minitest::Test
 end
 
 
+class ManifestUrlResolutionTest < Minitest::Test
+  def test_resolves_version_placeholders_in_manifest_url
+    template = "https://github.com/example/app/releases/download/v#{'{'}version#{'}'}/app-#{'{'}version#{'}'}.dmg"
+    assert_equal "https://github.com/example/app/releases/download/v1.2.3/app-1.2.3.dmg",
+                 resolve_manifest_url(template, "1.2.3")
+  end
+
+  def test_preserves_static_manifest_url
+    url = "https://example.test/app-1.2.3.dmg"
+    assert_equal url, resolve_manifest_url(url, "1.2.3")
+  end
+
+  def test_rejects_unresolved_version_placeholder_without_version
+    error = assert_raises(RuntimeError) { resolve_manifest_url("https://example.test/#{'{'}version#{'}'}.dmg", nil) }
+    assert_match(/Cannot resolve version placeholder/, error.message)
+  end
+end
+
+
 class EndToEndUpdateTest < Minitest::Test
   def test_loon_build_only_upgrade_updates_sha_url_and_build_but_not_homebrew_version
     original = <<~RUBY
