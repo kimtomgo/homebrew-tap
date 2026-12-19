@@ -481,6 +481,29 @@ def process(path, release_payload: nil)
   [:updated, detail]
 end
 
+def write_manifest_entry(directory, kind, token, entry)
+  raise "Invalid manifest kind: #{kind}" unless %w[casks formulae].include?(kind)
+  raise "Invalid manifest token: #{token.inspect}" if token.to_s.empty? || token.include?("/")
+
+  FileUtils.mkdir_p(directory)
+  path = File.join(directory, "#{kind}.json")
+  records = if File.file?(path)
+              parsed = JSON.parse(File.read(path, encoding: "UTF-8"))
+              raise "Manifest must contain a JSON object: #{path}" unless parsed.is_a?(Hash)
+              parsed
+            else
+              {}
+            end
+  normalized = entry.transform_keys(&:to_s).merge("token" => token)
+  records[token] = normalized
+  temporary = "#{path}.tmp.#{$}"
+  File.write(temporary, JSON.pretty_generate(records) + "\\n")
+  File.rename(temporary, path)
+  path
+ensure
+  File.delete(temporary) if defined?(temporary) && temporary && File.exist?(temporary)
+end
+
 if $PROGRAM_NAME == __FILE__
   requested = ARGV.map(&:strip).reject(&:empty?).uniq
   files = Dir.glob(File.join(ROOT, "{Casks,Formula}/*.rb")).sort
@@ -505,16 +528,15 @@ if $PROGRAM_NAME == __FILE__
         end
         after = File.read(path, encoding: "UTF-8")
         token_dir = File.join(ROOT, ".github", "update-manifests")
-        Dir.mkdir(token_dir) unless Dir.exist?(token_dir)
-        package_id = path.delete_prefix(ROOT + "/").sub(/\.rb\z/, "").tr("/", "-")
+        kind = path.include?("#{File::SEPARATOR}Casks#{File::SEPARATOR}") ? "casks" : "formulae"
         old_meta = extract_metadata(before)
         new_meta = extract_metadata(after)
-        old_url = before[/^\s*url\s+"([^"]+)"/, 1]
-        new_url = after[/^\s*url\s+"([^"]+)"/, 1]
-        old_build = before[/^# tap-build: (\d+)\s*$/, 1]
-        new_build = after[/^# tap-build: (\d+)\s*$/, 1]
+        old_url = before[/^\\s*url\\s+"([^"]+)"/, 1]
+        new_url = after[/^\\s*url\\s+"([^"]+)"/, 1]
+        old_build = before[/^# tap-build: (\\d+)\\s*$/, 1]
+        new_build = after[/^# tap-build: (\\d+)\\s*$/, 1]
         manifest = {
-          token: package_id, updated_at: Time.now.utc.iso8601,
+          token: token, updated_at: Time.now.utc.iso8601,
           old_version: old_meta[:version], new_version: new_meta[:version],
           old_build: old_build, new_build: new_build,
           old_sha256: old_meta[:sha256], new_sha256: new_meta[:sha256],
@@ -523,10 +545,10 @@ if $PROGRAM_NAME == __FILE__
           upstream_repo: rule(after, "update"),
           upstream_tag: tag
         }
-        File.write(File.join(token_dir, "#{package_id}.json"), JSON.pretty_generate(manifest) + "\n")
+        manifest_path = write_manifest_entry(token_dir, kind, token, manifest)
         changed << path
-        changed << File.join(ROOT, ".github", "update-manifests", "#{package_id}.json")
-        changed_details << "#{package_id}: #{commit_detail(path)}"
+        changed << manifest_path unless changed.include?(manifest_path)
+        changed_details << "#{kind}/#{token}: #{commit_detail(path)}"
       end
       puts "#{status.upcase}: #{token}: #{detail}"
       results[status] += 1
@@ -537,7 +559,7 @@ if $PROGRAM_NAME == __FILE__
     end
   end
   
-  changed_output = changed.map { |path| path.delete_prefix(ROOT + "/") }.join("\n")
+  changed_output = changed.uniq.map { |path| path.delete_prefix(ROOT + "/") }.join("\n")
   if ENV["GITHUB_OUTPUT"]
     File.open(ENV.fetch("GITHUB_OUTPUT"), "a") do |file|
       file.puts "changed<<TAP_CHANGED_EOF"
