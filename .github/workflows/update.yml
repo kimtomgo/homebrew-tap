@@ -56,6 +56,23 @@ jobs:
           set -euo pipefail
           ruby scripts/update.rb
 
+      - name: Validate generated package updates
+        if: steps.update.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.update.outputs.changed }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            [[ -n "$file" ]] || continue
+            if [[ "$file" == *.rb ]]; then
+              ruby -c "$file"
+            fi
+          done <<< "$CHANGED"
+          ruby -c scripts/update.rb
+          ruby -c scripts/test_update.rb
+          ruby scripts/test_update.rb
+          git diff --check
+
       - name: Commit directly to main
         if: steps.update.outputs.changed != ''
         env:
