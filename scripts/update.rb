@@ -499,6 +499,7 @@ if $PROGRAM_NAME == __FILE__
         after = File.read(path, encoding: "UTF-8")
         token_dir = File.join(ROOT, ".github", "update-manifests")
         Dir.mkdir(token_dir) unless Dir.exist?(token_dir)
+        package_id = path.delete_prefix(ROOT + "/").sub(/\.rb\z/, "").tr("/", "-")
         old_meta = extract_metadata(before)
         new_meta = extract_metadata(after)
         old_url = before[/^\s*url\s+"([^"]+)"/, 1]
@@ -506,7 +507,7 @@ if $PROGRAM_NAME == __FILE__
         old_build = before[/^# tap-build: (\d+)\s*$/, 1]
         new_build = after[/^# tap-build: (\d+)\s*$/, 1]
         manifest = {
-          token: token, updated_at: Time.now.utc.iso8601,
+          token: package_id, updated_at: Time.now.utc.iso8601,
           old_version: old_meta[:version], new_version: new_meta[:version],
           old_build: old_build, new_build: new_build,
           old_sha256: old_meta[:sha256], new_sha256: new_meta[:sha256],
@@ -514,10 +515,10 @@ if $PROGRAM_NAME == __FILE__
           upstream_repo: rule(after, "update"),
           upstream_tag: (new_url.to_s[%r{/releases/download/([^/]+)/}, 1])
         }
-        File.write(File.join(token_dir, "#{token}.json"), JSON.pretty_generate(manifest) + "\n")
+        File.write(File.join(token_dir, "#{package_id}.json"), JSON.pretty_generate(manifest) + "\n")
         changed << path
         changed << File.join(ROOT, ".github", "update-manifests", "#{token}.json")
-        changed_details << commit_detail(path)
+        changed_details << "#{package_id}: #{commit_detail(path)}"
       end
       puts "#{status.upcase}: #{token}: #{detail}"
       results[status] += 1
