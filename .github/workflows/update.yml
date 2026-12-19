@@ -2,7 +2,7 @@ name: Update Homebrew formulas and casks
 
 on:
   push:
-    branches: [main]
+    branches: [main, hardening/updater-safety]
     paths:
       - ".github/workflows/update.yml"
       - "scripts/update.rb"
@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/hardening/updater-safety')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -50,7 +50,7 @@ jobs:
           git diff --check
 
   update:
-    if: github.event_name != 'pull_request' && (github.event_name != 'push' || github.actor != 'github-actions[bot]')
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'push' || github.actor != 'github-actions[bot]')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
