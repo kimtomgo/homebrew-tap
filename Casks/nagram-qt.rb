@@ -1,4 +1,8 @@
-# Manually maintained: latest upstream release does not currently expose a matching macOS DMG asset with an official SHA256 digest.
+# tap-update: disabled
+# tap-release-api: https://api.github.com/repos/NextAlone/Nagram-Qt/releases/latest
+# tap-url-source: GitHub Release asset browser_download_url
+# tap-sha256-source: GitHub Release asset digest field (assets[].digest, sha256:<64 hex>)
+# Automatic updates are disabled until the matching macOS DMG exposes an official SHA256 digest.
 
 cask "nagram-qt" do
   version "7.5.1.1-beta"

@@ -1,6 +1,9 @@
 # tap-update: github-release lyswhut/lx-music-desktop
+# tap-release-api: https://api.github.com/repos/lyswhut/lx-music-desktop/releases/latest
 # tap-version-regex: ^v?(.+)$
 # tap-assets: arm=^lx-music-desktop-.*-arm64\.dmg$|intel=^lx-music-desktop-.*-x64\.dmg$
+# tap-url-source: GitHub Release asset browser_download_url (versioned URL template is retained)
+# tap-sha256-source: GitHub Release asset digest field (assets[].digest, sha256:<64 hex>)
 
 cask "lx-music" do
   arch arm: "arm64", intel: "x64"

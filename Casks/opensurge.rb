@@ -1,6 +1,9 @@
 # tap-update: github-release YTwsy/OpenSurge-for-Mac
+# tap-release-api: https://api.github.com/repos/YTwsy/OpenSurge-for-Mac/releases/latest
 # tap-version-regex: ^v?(.+)$
 # tap-assets: arm=^OpenSurge-for-Mac-.*-arm64-unsigned\.pkg$|intel=^OpenSurge-for-Mac-.*-x86_64-unsigned\.pkg$
+# tap-url-source: GitHub Release asset browser_download_url (versioned URL template is retained)
+# tap-sha256-source: GitHub Release asset digest field (assets[].digest, sha256:<64 hex>)
 
 cask "opensurge" do
   arch arm: "arm64", intel: "x86_64"

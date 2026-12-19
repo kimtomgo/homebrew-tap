@@ -20,13 +20,14 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-slim
-    timeout-minutes: 14
+    timeout-minutes: 20
     steps:
       - name: Check out main
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: true
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -46,7 +47,7 @@ jobs:
             ruby scripts/update.rb
           fi
 
-      - name: Install Homebrew
+      - name: Install Homebrew on Ubuntu Slim
         if: steps.update.outputs.changed != ''
         run: |
           sudo apt-get update
@@ -55,34 +56,64 @@ jobs:
           echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
           echo "/home/linuxbrew/.linuxbrew/sbin" >> "$GITHUB_PATH"
 
-      - name: Audit changed casks and formulae
+      - name: Audit changed Casks and Formulae
+        id: audit
         if: steps.update.outputs.changed != ''
         env:
           CHANGED: ${{ steps.update.outputs.changed }}
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew tap kimtomgo/tap "$GITHUB_WORKSPACE"
+          audited=()
+          failed=()
           while IFS= read -r file; do
             [[ -z "$file" ]] && continue
             token="${file##*/}"
             token="${token%.rb}"
             case "$file" in
-              Casks/*.rb) brew audit --strict --online --cask "kimtomgo/tap/$token" ;;
-              Formula/*.rb) brew audit --strict --online "kimtomgo/tap/$token" ;;
+              Casks/*.rb)
+                brew trust --cask "kimtomgo/tap/$token"
+                command=(brew audit --strict --online --cask "kimtomgo/tap/$token")
+                ;;
+              Formula/*.rb)
+                brew trust --formula "kimtomgo/tap/$token"
+                command=(brew audit --strict --online "kimtomgo/tap/$token")
+                ;;
+              *) echo "Unsupported package path: $file" >&2; failed+=("$file"); continue ;;
             esac
+            if "${command[@]}"; then
+              audited+=("$file")
+            else
+              echo "::warning title=Audit failed::$token was not committed because Homebrew audit failed."
+              failed+=("$token")
+            fi
           done <<< "$CHANGED"
+          printf 'audited=%s\n' "${audited[*]}" >> "$GITHUB_OUTPUT"
+          printf 'audit_failed=%s\n' "${failed[*]}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Homebrew audit"
+            echo "- Passed: ${#audited[@]}"
+            echo "- Failed: ${#failed[@]}"
+            if (("${#failed[@]}" > 0)); then echo "- Skipped: ${failed[*]}"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Commit directly to main
-        if: steps.update.outputs.changed != ''
+        if: steps.audit.outputs.audited != ''
         env:
-          CHANGED: ${{ steps.update.outputs.changed }}
+          CHANGED: ${{ steps.audit.outputs.audited }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add $CHANGED
-          if git diff --cached --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
+          git add -- $CHANGED
+          git diff --cached --quiet && exit 0
           git commit -m "chore: update Homebrew packages"
-          git push origin HEAD:main
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep "$((attempt * 2))"
+          done
+          echo "Unable to push update after 3 attempts." >&2
+          exit 1

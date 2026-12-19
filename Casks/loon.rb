@@ -1,6 +1,9 @@
 # tap-update: github-release Loon0x00/Loon4Mac
+# tap-release-api: https://api.github.com/repos/Loon0x00/Loon4Mac/releases/latest
 # tap-version-regex: ^(\d+\.\d+\.\d+)
 # tap-assets: all=^Loon-.*\.dmg$
+# tap-url-source: GitHub Release asset browser_download_url
+# tap-sha256-source: GitHub Release asset digest field (assets[].digest, sha256:<64 hex>)
 
 cask "loon" do
   version "0.6.0"

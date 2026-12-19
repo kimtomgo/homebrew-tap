@@ -1,6 +1,6 @@
 # Homebrew Tap
 
-Personal Homebrew tap for macOS applications.
+Personal Homebrew tap for macOS applications and command-line tools.
 
 ## Install
 
@@ -33,11 +33,14 @@ brew upgrade --cask
 ## Automatic updates
 
 - GitHub Actions checks supported upstream GitHub Releases daily at 05:17 UTC.
-- Run **Actions → Update Homebrew formulas and casks → Run workflow** to update all packages, or provide space-separated package tokens such as `loon reza`.
-- Each Cask declares its upstream repository, version-tag rule, and release-asset selectors in comments at the top of its RB file. The RB file remains the only package configuration source.
-- Only upstream GitHub Release asset SHA256 digests are accepted. Missing, malformed, or unmatched digests cause that package to be skipped; the updater never downloads an installer to calculate a replacement checksum.
-- A package failure is isolated from other packages. Changed definitions are audited with `brew audit --strict --online` and committed directly to `main` only when the audit succeeds.
-- No pull requests, PR branches, or auto-merge are used.
+- Run **Actions → Update Homebrew formulas and casks → Run workflow**. Leave the package input blank to update all packages, or enter space-separated tokens such as `loon reza`.
+- Each Cask or Formula stores its updater configuration in comments at the top of its own `.rb` file. No separate `metadata/releases/*.json` files are required.
+- The comments declare the upstream repository, exact Release API endpoint, tag-to-version rule, asset selectors, download URL source, and SHA256 source.
+- SHA256 is accepted only from GitHub's Release asset `digest` field in `sha256:<64 hex>` format. The updater never downloads an installer to calculate a checksum, guesses a digest, or keeps an old checksum when the upstream digest is missing or invalid.
+- Both GUI Casks and CLI Formulae are supported. A Formula may omit an explicit `version` field when Homebrew derives its version from the download URL; Cask-only directives such as `app` are not required.
+- Each package is processed and audited independently. A missing asset, invalid digest, parsing error, or audit failure excludes only that package; other successfully audited packages can still be committed.
+- Changed definitions are audited on **Ubuntu Slim** using `brew audit --strict --online` (Casks and Formulae use their respective audit modes). No macOS Runner is used.
+- The workflow uses the minimum repository permission needed to commit updates, serializes runs, retries GitHub API requests, and retries pushes after fetching the latest `main`.
+- Updates are committed directly to `main`; no pull requests, PR branches, or auto-merge are used.
 
-**Nagram Desktop** is currently maintained manually: its latest upstream release did not expose a matching macOS DMG asset in the GitHub Release API, so it is deliberately excluded from automatic updates until a suitable asset and official SHA256 digest are available.
-
+**Nagram Desktop** is currently excluded from automatic updates: the matching macOS DMG does not currently expose an official SHA256 digest through the GitHub Release asset API. Its current definition remains manually maintained until that upstream checksum is available.
