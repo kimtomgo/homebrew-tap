@@ -666,3 +666,40 @@ class UpdaterHardeningTest < Minitest::Test
     end
   end
 end
+
+
+class AggregateManifestTest < Minitest::Test
+  def test_updates_one_cask_without_overwriting_other_casks
+    Dir.mktmpdir do |dir|
+      write_manifest_entry(dir, "casks", "loon", { old_version: "1.0", new_version: "1.1" })
+      write_manifest_entry(dir, "casks", "maccheck", { old_version: "2.0", new_version: "2.1" })
+      records = JSON.parse(File.read(File.join(dir, "casks.json")))
+      assert_equal %w[loon maccheck], records.keys.sort
+      assert_equal "loon", records.fetch("loon").fetch("token")
+      assert_equal "1.1", records.fetch("loon").fetch("new_version")
+    end
+  end
+
+  def test_formulae_are_written_to_a_separate_file_even_for_same_token
+    Dir.mktmpdir do |dir|
+      write_manifest_entry(dir, "casks", "nagram-qt", { new_version: "7.5.2.3-beta" })
+      write_manifest_entry(dir, "formulae", "nagram-qt", { new_version: "7.5.2.3-beta" })
+      casks = JSON.parse(File.read(File.join(dir, "casks.json")))
+      formulae = JSON.parse(File.read(File.join(dir, "formulae.json")))
+      assert_equal ["nagram-qt"], casks.keys
+      assert_equal ["nagram-qt"], formulae.keys
+      refute_equal File.join(dir, "casks.json"), File.join(dir, "formulae.json")
+    end
+  end
+
+  def test_rejects_malformed_existing_manifest_without_overwriting_it
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "casks.json")
+      File.write(path, "not json")
+      assert_raises(JSON::ParserError) do
+        write_manifest_entry(dir, "casks", "loon", { new_version: "1.1" })
+      end
+      assert_equal "not json", File.read(path)
+    end
+  end
+end
