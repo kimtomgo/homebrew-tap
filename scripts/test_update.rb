@@ -607,7 +607,7 @@ class UpdaterHardeningTest < Minitest::Test
     Dir.mktmpdir do |dir|
       path = File.join(dir, "app.rb")
       File.write(path, content)
-      error = assert_raises(RuntimeError) { process(path, release_payload: [ReleaseSafetyTest.new.release("v2.0.0")]) }
+      error = assert_raises(RuntimeError) { process(path, release_payload: [ReleaseSafetyTest.new("helper").release("v2.0.0")]) }
       assert_match(/Cannot safely compare non-standard versions/, error.message)
       assert_equal content, File.read(path)
     end
@@ -616,12 +616,12 @@ class UpdaterHardeningTest < Minitest::Test
   def test_allows_only_explicitly_authorized_retag_and_consumes_authorization
     content = ReleaseSafetyTest::CONTENT.sub(
       '# tap-url-source: GitHub Release asset browser_download_url',
-      "# tap-url-source: GitHub Release asset browser_download_url\\n# tap-allow-retag: v1.0.0"
+      "# tap-url-source: GitHub Release asset browser_download_url\n# tap-allow-retag: v1.0.0"
     )
     Dir.mktmpdir do |dir|
       path = File.join(dir, "app.rb")
       File.write(path, content)
-      release = ReleaseSafetyTest.new.release("v1.0.0")
+      release = ReleaseSafetyTest.new("helper").release("v1.0.0")
       release["assets"][0]["digest"] = "sha256:#{'c' * 64}"
       status, detail = process(path, release_payload: [release])
       assert_equal :updated, status
@@ -634,13 +634,13 @@ class UpdaterHardeningTest < Minitest::Test
   def test_rejects_retag_authorization_for_different_tag
     content = ReleaseSafetyTest::CONTENT.sub(
       '# tap-url-source: GitHub Release asset browser_download_url',
-      "# tap-url-source: GitHub Release asset browser_download_url\\n# tap-allow-retag: v1.0.1"
+      "# tap-url-source: GitHub Release asset browser_download_url\n# tap-allow-retag: v1.0.1"
     )
     Dir.mktmpdir do |dir|
       path = File.join(dir, "app.rb")
       File.write(path, content)
       error = assert_raises(RuntimeError) do
-        process(path, release_payload: [ReleaseSafetyTest.new.release("v1.0.0")])
+        process(path, release_payload: [ReleaseSafetyTest.new("helper").release("v1.0.0")])
       end
       assert_match(/Retag authorization is for/, error.message)
       assert_equal content, File.read(path)
