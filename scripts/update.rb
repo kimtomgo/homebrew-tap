@@ -517,7 +517,7 @@ if $PROGRAM_NAME == __FILE__
         }
         File.write(File.join(token_dir, "#{package_id}.json"), JSON.pretty_generate(manifest) + "\n")
         changed << path
-        changed << File.join(ROOT, ".github", "update-manifests", "#{token}.json")
+        changed << File.join(ROOT, ".github", "update-manifests", "#{package_id}.json")
         changed_details << "#{package_id}: #{commit_detail(path)}"
       end
       puts "#{status.upcase}: #{token}: #{detail}"
