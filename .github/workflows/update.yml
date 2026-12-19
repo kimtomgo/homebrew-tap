@@ -9,6 +9,14 @@ on:
       - "scripts/test_update.rb"
       - "Casks/**"
       - "Formula/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/update.yml"
+      - "scripts/update.rb"
+      - "scripts/test_update.rb"
+      - "Casks/**"
+      - "Formula/**"
   schedule:
     - cron: "17 21 * * *"
   workflow_dispatch:
@@ -21,8 +29,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out proposed changes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3"
+      - name: Validate updater, package definitions, and tests
+        run: |
+          set -euo pipefail
+          ruby -c scripts/update.rb
+          ruby -c scripts/test_update.rb
+          find Casks Formula -name '*.rb' -print0 | xargs -0 -r -n1 ruby -c
+          ruby scripts/test_update.rb
+          git diff --check
+
   update:
-    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
+    if: github.event_name != 'pull_request' && (github.event_name != 'push' || github.actor != 'github-actions[bot]')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
