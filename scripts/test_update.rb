@@ -703,3 +703,45 @@ class AggregateManifestTest < Minitest::Test
     end
   end
 end
+
+class ManifestRecordTest < Minitest::Test
+  def test_manifest_records_versions_builds_and_all_architecture_hashes_only
+    arm_hash = "a" * 64
+    intel_hash = "b" * 64
+    before = <<~RUBY
+      # tap-build: 10
+      version "1.0.0"
+      sha256 arm: "#{arm_hash}", intel: "#{intel_hash}"
+    RUBY
+    after = <<~RUBY
+      # tap-build: 11
+      version "1.1.0"
+      sha256 arm: "#{"c" * 64}", intel: "#{"d" * 64}"
+    RUBY
+    record = build_manifest_entry(
+      token: "sample", before: before, after: after,
+      upstream_repo: "example/sample", upstream_tag: "v1.1.0",
+      updated_at: "2026-12-20T00:00:00Z"
+    )
+    assert_equal "1.0.0", record.fetch(:old_version)
+    assert_equal "1.1.0", record.fetch(:new_version)
+    assert_equal "10", record.fetch(:old_build)
+    assert_equal "11", record.fetch(:new_build)
+    assert_equal [arm_hash, intel_hash], record.fetch(:old_sha256)
+    assert_equal ["c" * 64, "d" * 64], record.fetch(:new_sha256)
+    assert_equal "example/sample", record.fetch(:upstream_repo)
+    assert_equal "v1.1.0", record.fetch(:upstream_tag)
+    refute record.key?(:old_url)
+    refute record.key?(:new_url)
+    refute record.key?(:old_asset_urls)
+    refute record.key?(:new_asset_urls)
+  end
+
+  def test_default_updated_at_uses_utc_plus_eight
+    record = build_manifest_entry(
+      token: "sample", before: 'version "1.0.0"\\n', after: 'version "1.1.0"\\n',
+      upstream_repo: "example/sample", upstream_tag: "v1.1.0"
+    )
+    assert_equal "+08:00", Time.iso8601(record.fetch(:updated_at)).strftime("%:z")
+  end
+end

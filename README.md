@@ -64,7 +64,7 @@ brew update && brew upgrade
 
 ## Automatic updates
 
-GitHub Actions checks supported upstream releases daily at **05:17 (UTC+8) / 21:17 UTC (previous day)**. It verifies release assets and SHA-256 checksums, updates package definitions when the upstream version or tracked build number advances, runs the updater tests and Ruby syntax checks, then commits changes directly to `main`. No branches or pull requests are created, and `brew audit` is not run.
+GitHub Actions checks supported upstream releases daily at **06:18 (UTC+8) / 22:18 UTC (previous day)**. It verifies release assets and SHA-256 checksums, updates package definitions when the upstream version or tracked build number advances, runs the updater tests and Ruby syntax checks, then commits changes directly to `main`. No branches or pull requests are created, and `brew audit` is not run.
 
 You can also trigger an update manually from [Actions](https://github.com/kimtomgo/homebrew-tap/actions) using **Update Homebrew formulas and casks**. 
 

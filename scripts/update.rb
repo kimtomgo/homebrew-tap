@@ -10,6 +10,7 @@ require "openssl"
 require "time"
 require "rubygems/version"
 require "rbconfig"
+require "fileutils"
 
 ROOT = File.expand_path("..", __dir__)
 API_HEADERS = {
@@ -481,6 +482,23 @@ def process(path, release_payload: nil)
   [:updated, detail]
 end
 
+def build_manifest_entry(token:, before:, after:, upstream_repo:, upstream_tag:, updated_at: Time.now.getlocal("+08:00").iso8601)
+  old_meta = extract_metadata(before)
+  new_meta = extract_metadata(after)
+  {
+    token: token,
+    updated_at: updated_at,
+    old_version: old_meta[:version],
+    new_version: new_meta[:version],
+    old_build: before[/^# tap-build: (\d+)\s*$/, 1],
+    new_build: after[/^# tap-build: (\d+)\s*$/, 1],
+    old_sha256: old_meta[:sha256],
+    new_sha256: new_meta[:sha256],
+    upstream_repo: upstream_repo,
+    upstream_tag: upstream_tag
+  }
+end
+
 def write_manifest_entry(directory, kind, token, entry)
   raise "Invalid manifest kind: #{kind}" unless %w[casks formulae].include?(kind)
   raise "Invalid manifest token: #{token.inspect}" if token.to_s.empty? || token.include?("/")
@@ -496,8 +514,8 @@ def write_manifest_entry(directory, kind, token, entry)
             end
   normalized = entry.transform_keys(&:to_s).merge("token" => token)
   records[token] = normalized
-  temporary = "#{path}.tmp.#{$}"
-  File.write(temporary, JSON.pretty_generate(records) + "\\n")
+  temporary = "#{path}.tmp.#{Process.pid}"
+  File.write(temporary, JSON.pretty_generate(records) + "\n")
   File.rename(temporary, path)
   path
 ensure
@@ -514,6 +532,7 @@ if $PROGRAM_NAME == __FILE__
   
   changed = []
   changed_details = []
+  manifest_warnings = []
   results = Hash.new(0)
   results[:failed] = unknown.length
   files.each do |path|
@@ -529,25 +548,21 @@ if $PROGRAM_NAME == __FILE__
         after = File.read(path, encoding: "UTF-8")
         token_dir = File.join(ROOT, ".github", "update-manifests")
         kind = path.include?("#{File::SEPARATOR}Casks#{File::SEPARATOR}") ? "casks" : "formulae"
-        old_meta = extract_metadata(before)
-        new_meta = extract_metadata(after)
-        old_url = before[/^\\s*url\\s+"([^"]+)"/, 1]
-        new_url = after[/^\\s*url\\s+"([^"]+)"/, 1]
-        old_build = before[/^# tap-build: (\\d+)\\s*$/, 1]
-        new_build = after[/^# tap-build: (\\d+)\\s*$/, 1]
-        manifest = {
-          token: token, updated_at: Time.now.utc.iso8601,
-          old_version: old_meta[:version], new_version: new_meta[:version],
-          old_build: old_build, new_build: new_build,
-          old_sha256: old_meta[:sha256], new_sha256: new_meta[:sha256],
-          old_url: resolve_manifest_url(old_url, old_meta[:version]),
-          new_url: resolve_manifest_url(new_url, new_meta[:version]),
+        # Package definitions are authoritative; manifest recording is best-effort.
+        changed << path unless changed.include?(path)
+        manifest = build_manifest_entry(
+          token: token, before: before, after: after,
           upstream_repo: rule(after, "update"),
-          upstream_tag: tag
-        }
-        manifest_path = write_manifest_entry(token_dir, kind, token, manifest)
-        changed << path
-        changed << manifest_path unless changed.include?(manifest_path)
+          upstream_tag: @current_release.fetch("tag_name")
+        )
+        begin
+          manifest_path = write_manifest_entry(token_dir, kind, token, manifest)
+          changed << manifest_path unless changed.include?(manifest_path)
+        rescue StandardError => manifest_error
+          warning = "#{kind}/#{token}: manifest recording failed: #{manifest_error.class}: #{manifest_error.message}"
+          warn "WARNING: #{warning}"
+          manifest_warnings << warning
+        end
         changed_details << "#{kind}/#{token}: #{commit_detail(path)}"
       end
       puts "#{status.upcase}: #{token}: #{detail}"

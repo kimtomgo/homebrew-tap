@@ -1,0 +1,18 @@
+{
+  "nagram-qt": {
+    "token": "nagram-qt",
+    "updated_at": "2026-12-20T04:50:38+08:00",
+    "old_version": "7.5.2.1-beta",
+    "new_version": "7.5.2.3-beta",
+    "old_build": null,
+    "new_build": null,
+    "old_sha256": [
+      "3857655b7e55e4ec6fb06a3369c743779acdd4b4fe774858b52d6c42ac7c7daf"
+    ],
+    "new_sha256": [
+      "0f7b1f4822cc697da2e845a1f2b8f9b40dcacc3eaeed3bb117aba43d50b1cf5f"
+    ],
+    "upstream_repo": "NextAlone/Nagram-Qt",
+    "upstream_tag": "v7.5.2.3-beta"
+  }
+}

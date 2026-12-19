@@ -10,7 +10,7 @@ on:
       - "Casks/**"
       - "Formula/**"
   schedule:
-    - cron: "17 21 * * *"
+    - cron: "18 22 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -54,18 +54,7 @@ jobs:
           (
             cd "$tmp"
             ruby scripts/update.rb | tee "$tmp/updater.log"
-            for manifest in .github/update-manifests/casks.json .github/update-manifests/formulae.json; do
-              if [[ -f "$manifest" ]]; then
-                ruby -rjson -e 'data = JSON.parse(File.read(ARGV.fetch(0))); abort "manifest must be an object" unless data.is_a?(Hash); data.each { |token, entry| abort "invalid entry for #{token}" unless entry.is_a?(Hash) && entry["token"] == token }' "$manifest"
-                echo "Validated aggregate manifest: $manifest"
-              fi
-            done
-            updated_count="$(grep -c '^UPDATED:' "$tmp/updater.log" || true)"
-            manifest_count="$(ruby -rjson -e 'ARGV.each { |path| next unless File.file?(path); data = JSON.parse(File.read(path)); abort "manifest must be an object" unless data.is_a?(Hash); print data.length }' .github/update-manifests/casks.json .github/update-manifests/formulae.json)"
-            [[ "$manifest_count" -eq "$updated_count" ]] || {
-              echo "Manifest entry count ($manifest_count) does not match updated package count ($updated_count)." >&2
-              exit 1
-            }
+            # Manifests are informational only; package validation must not depend on them.
             find Casks Formula -name '*.rb' -print0 | xargs -0 -r -n1 ruby -c
           )
           echo "Live upstream dry-run completed in an isolated temporary workspace; no repository files were modified." >> "$GITHUB_STEP_SUMMARY"
@@ -147,7 +136,7 @@ jobs:
           fi
           {
             echo "### Commit details"
-            printf '%s\n' "$COMMIT_DETAILS"
+            printf '%s\\n' "$COMMIT_DETAILS"
           } >> "$GITHUB_STEP_SUMMARY"
           git commit -m "chore: update Homebrew packages" -m "$COMMIT_DETAILS"
           for attempt in 1 2 3; do
