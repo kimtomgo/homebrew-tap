@@ -8,7 +8,8 @@ require "socket"
 require "timeout"
 require "openssl"
 require "time"
-require "rubygems/version"\nrequire "rbconfig"
+require "rubygems/version"
+require "rbconfig"
 
 ROOT = File.expand_path("..", __dir__)
 API_HEADERS = {
