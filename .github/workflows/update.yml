@@ -53,11 +53,18 @@ jobs:
           mkdir -p "$tmp/.github/update-manifests"
           (
             cd "$tmp"
-            ruby scripts/update.rb
-            while IFS= read -r manifest; do
-              [[ -n "$manifest" ]] || continue
+            ruby scripts/update.rb | tee "$tmp/updater.log"
+            mapfile -t manifests < <(find .github/update-manifests -maxdepth 1 -type f -name '*.json' -print | sort)
+            for manifest in "${manifests[@]}"; do
               ruby -rjson -e 'JSON.parse(File.read(ARGV.fetch(0)))' "$manifest"
-            done < <(find .github/update-manifests -maxdepth 1 -type f -name '*.json' -print | sort)
+              echo "Validated manifest: $manifest"
+            done
+            updated_count="$(grep -c '^UPDATED:' "$tmp/updater.log" || true)"
+            manifest_count="${#manifests[@]}"
+            [[ "$manifest_count" -eq "$updated_count" ]] || {
+              echo "Manifest count ($manifest_count) does not match updated package count ($updated_count)." >&2
+              exit 1
+            }
             find Casks Formula -name '*.rb' -print0 | xargs -0 -r -n1 ruby -c
           )
           echo "Live upstream dry-run completed in an isolated temporary workspace; no repository files were modified." >> "$GITHUB_STEP_SUMMARY"
