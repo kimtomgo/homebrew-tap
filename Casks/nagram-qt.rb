@@ -4,10 +4,11 @@
 # tap-assets: all=Nagram-.*-macos\.dmg
 # tap-url-source: GitHub Release asset browser_download_url
 # tap-sha256-source: GitHub Release asset digest, checksum files, sidecars, then release notes
+# SHA-256 source: GitHub Release API assets[].digest
 
 cask "nagram-qt" do
-  version "7.5.1.1-beta"
-  sha256 "1e2f70f9ee958d0303a1c88e36acd37c224657e36c6cd27fef9315aec161e74c"
+  version "7.5.2.3-beta"
+  sha256 "4240930b5a3ed02e63b06905b04e9ad5793ba58aeb58867fcc44ae4a9c724729"
 
   url "https://github.com/NextAlone/Nagram-Qt/releases/download/v#{version}/Nagram-#{version}-macos.dmg"
   name "Nagram Desktop"

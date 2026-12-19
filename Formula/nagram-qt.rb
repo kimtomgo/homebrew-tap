@@ -4,13 +4,14 @@
 # tap-assets: all=Nagram-.*-linux-x86_64\.tar\.xz
 # tap-url-source: GitHub Release asset browser_download_url
 # tap-sha256-source: GitHub Release asset digest, checksum files, sidecars, then release notes
+# SHA-256 source: GitHub Release API assets[].digest
 
 class NagramQt < Formula
   desc "Unofficial Telegram Desktop client"
   homepage "https://github.com/NextAlone/Nagram-Qt"
-  url "https://github.com/NextAlone/Nagram-Qt/releases/download/v7.5.2.1-beta/Nagram-7.5.2.1-beta-linux-x86_64.tar.xz"
-  version "7.5.2.1-beta"
-  sha256 "3857655b7e55e4ec6fb06a3369c743779acdd4b4fe774858b52d6c42ac7c7daf"
+  url "https://github.com/NextAlone/Nagram-Qt/releases/download/v7.5.2.3-beta/Nagram-7.5.2.3-beta-linux-x86_64.tar.xz"
+  version "7.5.2.3-beta"
+  sha256 "0f7b1f4822cc697da2e845a1f2b8f9b40dcacc3eaeed3bb117aba43d50b1cf5f"
   license "GPL-3.0-only"
 
   depends_on :linux
