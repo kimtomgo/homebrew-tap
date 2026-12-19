@@ -17,7 +17,7 @@ cask "nagram-macos" do
   desc "Native macOS Telegram client with Nagram enhancements"
   homepage "https://github.com/NextAlone/Nagram-macOS"
 
-  depends_on macos: ">= :monterey"
+  depends_on macos: :monterey
 
-  app "Nagram Native.app"
+  app "Nagram.app"
 end
