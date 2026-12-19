@@ -1,8 +1,8 @@
 # Homebrew Tap
 
-Personal Homebrew tap for macOS applications and command-line tools.
+Personal Homebrew tap for macOS applications and Linux command-line tools.
 
-## Install
+## macOS Install
 
 ```bash
 brew tap kimtomgo/tap
@@ -30,17 +30,28 @@ brew upgrade --cask
 | `opensurge` | OpenSurge | [OpenSurge-for-Mac](https://github.com/YTwsy/OpenSurge-for-Mac) |
 | `reza` | Reza | [Regram-macos](https://github.com/RegramDev/Regram-macos) |
 
+## Linux Formulae
+
+Install Nagram Desktop on Linux x86_64:
+
+```bash
+brew tap kimtomgo/tap
+brew install nagram-qt
+```
+
+The Linux Formula and macOS Cask are maintained separately because they use different upstream release assets:
+- macOS: `Casks/nagram-qt.rb` (DMG)
+- Linux x86_64: `Formula/nagram-qt.rb` (tar.xz)
+
 ## Automatic updates
 
 - GitHub Actions checks supported upstream GitHub Releases daily at 05:17 UTC.
 - Run **Actions → Update Homebrew formulas and casks → Run workflow**. Leave the package input blank to update all packages, or enter space-separated tokens such as `loon reza`.
 - Each Cask or Formula stores its updater configuration in comments at the top of its own `.rb` file. No separate `metadata/releases/*.json` files are required.
 - The comments declare the upstream repository, exact Release API endpoint, tag-to-version rule, asset selectors, download URL source, and SHA256 source.
-- SHA256 is accepted only from GitHub's Release asset `digest` field in `sha256:<64 hex>` format. The updater never downloads an installer to calculate a checksum, guesses a digest, or keeps an old checksum when the upstream digest is missing or invalid.
-- Both GUI Casks and CLI Formulae are supported. A Formula may omit an explicit `version` field when Homebrew derives its version from the download URL; Cask-only directives such as `app` are not required.
-- Each package is processed and audited independently. A missing asset, invalid digest, parsing error, or audit failure excludes only that package; other successfully audited packages can still be committed.
-- Changed definitions are audited on **Ubuntu Slim** using `brew audit --strict --online` (Casks and Formulae use their respective audit modes). No macOS Runner is used.
+- SHA256 resolution prefers GitHub's official Release Asset `digest` field, then checks upstream SHA-256 manifests, per-asset sidecars, and release notes. It recognizes common GNU and BSD checksum formats, follows checksum download redirects, validates 64-hex SHA-256 values, and fails closed when the checksum is missing or ambiguous.
+- The updater chooses the newest release that contains the exact asset(s) required by each Cask or Formula. macOS and Linux assets may therefore track different release tags when upstream publishes them separately.
+- Ruby syntax and checksum parser tests run on Ubuntu before live release updates. The workflow updates definitions only when the version changes; it does not run `brew audit`.
 - The workflow uses the minimum repository permission needed to commit updates, serializes runs, retries GitHub API requests, and retries pushes after fetching the latest `main`.
 - Updates are committed directly to `main`; no pull requests, PR branches, or auto-merge are used.
 
-**Nagram Desktop** is currently excluded from automatic updates: the matching macOS DMG does not currently expose an official SHA256 digest through the GitHub Release asset API. Its current definition remains manually maintained until that upstream checksum is available.

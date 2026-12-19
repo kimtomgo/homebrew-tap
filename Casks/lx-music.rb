@@ -1,5 +1,5 @@
 # tap-update: github-release lyswhut/lx-music-desktop
-# tap-release-api: https://api.github.com/repos/lyswhut/lx-music-desktop/releases/latest
+# tap-release-api: https://api.github.com/repos/lyswhut/lx-music-desktop/releases?per_page=100
 # tap-version-regex: ^v?(.+)$
 # tap-assets: arm=^lx-music-desktop-.*-arm64\.dmg$|intel=^lx-music-desktop-.*-x64\.dmg$
 # tap-url-source: GitHub Release asset browser_download_url (versioned URL template is retained)

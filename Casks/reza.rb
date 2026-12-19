@@ -1,5 +1,5 @@
 # tap-update: github-release RegramDev/Regram-macos
-# tap-release-api: https://api.github.com/repos/RegramDev/Regram-macos/releases/latest
+# tap-release-api: https://api.github.com/repos/RegramDev/Regram-macos/releases?per_page=100
 # tap-version-regex: ^v?(.+)$
 # tap-assets: arm=^Reza-.*-arm64\.dmg$|intel=^Reza-.*-x86_64\.dmg$
 # tap-url-source: GitHub Release asset browser_download_url

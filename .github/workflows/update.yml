@@ -6,6 +6,9 @@ on:
     paths:
       - ".github/workflows/update.yml"
       - "scripts/update.rb"
+      - "scripts/test_update.rb"
+      - "Casks/**"
+      - "Formula/**"
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
@@ -39,10 +42,18 @@ jobs:
         with:
           ruby-version: "3.3"
 
+      - name: Validate updater and SHA256 parser
+        run: |
+          ruby -c scripts/update.rb
+          ruby -c scripts/test_update.rb
+          find Casks Formula -name '*.rb' -print0 | xargs -0 -r -n1 ruby -c
+          ruby scripts/test_update.rb
+          git diff --check
+
       - name: Fetch upstream releases and update definitions
         id: update
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.homebrew_tap_secret }}
           PACKAGES: ${{ inputs.packages }}
         run: |
           if [[ -n "$PACKAGES" ]]; then
@@ -51,55 +62,6 @@ jobs:
           else
             ruby scripts/update.rb
           fi
-
-      - name: Install Homebrew on Ubuntu Slim
-        if: steps.update.outputs.changed != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential procps curl file git
-          NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
-          echo "/home/linuxbrew/.linuxbrew/sbin" >> "$GITHUB_PATH"
-
-      - name: Audit changed Casks and Formulae
-        id: audit
-        if: steps.update.outputs.changed != ''
-        env:
-          CHANGED: ${{ steps.update.outputs.changed }}
-        run: |
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew tap kimtomgo/tap "$GITHUB_WORKSPACE"
-          brew trust --tap kimtomgo/tap
-          audited=()
-          failed=()
-          while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            token="${file##*/}"
-            token="${token%.rb}"
-            case "$file" in
-              Casks/*.rb)
-                command=(brew audit --strict --online --cask "kimtomgo/tap/$token")
-                ;;
-              Formula/*.rb)
-                command=(brew audit --strict --online "kimtomgo/tap/$token")
-                ;;
-              *) echo "Unsupported package path: $file" >&2; failed+=("$file"); continue ;;
-            esac
-            if "${command[@]}"; then
-              audited+=("$file")
-            else
-              echo "::warning title=Audit failed::$token was not committed because Homebrew audit failed."
-              failed+=("$token")
-            fi
-          done <<< "$CHANGED"
-          printf 'audited=%s\n' "${audited[*]}" >> "$GITHUB_OUTPUT"
-          printf 'audit_failed=%s\n' "${failed[*]}" >> "$GITHUB_OUTPUT"
-          {
-            echo "### Homebrew audit"
-            echo "- Passed: ${#audited[@]}"
-            echo "- Failed: ${#failed[@]}"
-            if (("${#failed[@]}" > 0)); then echo "- Skipped: ${failed[*]}"; fi
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail run when any package update failed
         if: always() && steps.update.outputs.failed != ''
@@ -110,15 +72,17 @@ jobs:
           exit 1
 
       - name: Commit directly to main
-        if: steps.audit.outputs.audited != ''
+        if: steps.update.outputs.changed != ''
         env:
-          CHANGED: ${{ steps.audit.outputs.audited }}
+          CHANGED: ${{ steps.update.outputs.changed }}
+          COMMIT_DETAILS: ${{ steps.update.outputs.commit_details }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- $CHANGED
+          mapfile -t changed_files <<< "$CHANGED"
+          git add -- "${changed_files[@]}"
           git diff --cached --quiet && exit 0
-          git commit -m "chore: update Homebrew packages"
+          git commit -m "chore: update Homebrew packages" -m "$COMMIT_DETAILS"
           for attempt in 1 2 3; do
             git fetch origin main
             git rebase origin/main

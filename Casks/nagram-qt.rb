@@ -1,5 +1,5 @@
 # tap-update: NextAlone/Nagram-Qt
-# tap-release-api: https://api.github.com/repos/NextAlone/Nagram-Qt/releases/latest
+# tap-release-api: https://api.github.com/repos/NextAlone/Nagram-Qt/releases?per_page=100
 # tap-version-regex: ^v?(.+)$
 # tap-assets: all=Nagram-.*-macos\.dmg
 # tap-url-source: GitHub Release asset browser_download_url

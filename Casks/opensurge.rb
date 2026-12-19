@@ -1,5 +1,5 @@
 # tap-update: github-release YTwsy/OpenSurge-for-Mac
-# tap-release-api: https://api.github.com/repos/YTwsy/OpenSurge-for-Mac/releases/latest
+# tap-release-api: https://api.github.com/repos/YTwsy/OpenSurge-for-Mac/releases?per_page=100
 # tap-version-regex: ^v?(.+)$
 # tap-assets: arm=^OpenSurge-for-Mac-.*-arm64-unsigned\.pkg$|intel=^OpenSurge-for-Mac-.*-x86_64-unsigned\.pkg$
 # tap-url-source: GitHub Release asset browser_download_url (versioned URL template is retained)
@@ -8,9 +8,9 @@
 cask "opensurge" do
   arch arm: "arm64", intel: "x86_64"
 
-  version "0.3.3"
-  sha256 arm:   "f7a2d2dd7f215dbb0e7ed7cbce3d10f0db99d5b27b7dfa441fc05e1c3d1da9d3",
-         intel: "1c6aebf737b89400d33c8eea846575535cd85579a3e76eac622850a8e9d2c0ea"
+  version "0.3.4"
+  sha256 arm:   "d5c16de4c0166064030c887aa36fcf8d844b0afc742aacde215c3627fac749c7",
+         intel: "c7076440baf2a3ced6b77e1096d80fdfd5f687d1a5031b88774acfb023eeb951"
 
   url "https://github.com/YTwsy/OpenSurge-for-Mac/releases/download/v#{version}/OpenSurge-for-Mac-#{version}-#{arch}-unsigned.pkg"
   name "OpenSurge"
