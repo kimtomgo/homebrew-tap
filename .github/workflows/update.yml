@@ -1,0 +1,88 @@
+name: Update Homebrew formulas and casks
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Package tokens separated by spaces (blank = all)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tap-updater-main
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Fetch upstream releases and update definitions
+        id: update
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          if [[ -n "$PACKAGES" ]]; then
+            read -r -a package_args <<< "$PACKAGES"
+            ruby scripts/update.rb "${package_args[@]}"
+          else
+            ruby scripts/update.rb
+          fi
+
+      - name: Install Homebrew
+        if: steps.update.outputs.changed != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential procps curl file git
+          NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+          echo "/home/linuxbrew/.linuxbrew/sbin" >> "$GITHUB_PATH"
+
+      - name: Audit changed casks and formulae
+        if: steps.update.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.update.outputs.changed }}
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap kimtomgo/tap "$GITHUB_WORKSPACE"
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            token="${file##*/}"
+            token="${token%.rb}"
+            case "$file" in
+              Casks/*.rb) brew audit --strict --online --cask "kimtomgo/tap/$token" ;;
+              Formula/*.rb) brew audit --strict --online "kimtomgo/tap/$token" ;;
+            esac
+          done <<< "$CHANGED"
+
+      - name: Commit directly to main
+        if: steps.update.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.update.outputs.changed }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $CHANGED
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: update Homebrew packages"
+          git push origin HEAD:main

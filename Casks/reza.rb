@@ -1,3 +1,7 @@
+# tap-update: github-release RegramDev/Regram-macos
+# tap-version-regex: ^v?(.+)$
+# tap-assets: arm=^Reza-.*-arm64\.dmg$|intel=^Reza-.*-x86_64\.dmg$
+
 cask "reza" do
   version "13.5.0-283728"
   sha256 arm:   "ab0cc0c80f07a1a4a0e4a28262b50120b6daaeb4f2ab740d98e8b950c7e813b1",

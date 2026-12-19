@@ -1,3 +1,7 @@
+# tap-update: github-release YTwsy/OpenSurge-for-Mac
+# tap-version-regex: ^v?(.+)$
+# tap-assets: arm=^OpenSurge-for-Mac-.*-arm64-unsigned\.pkg$|intel=^OpenSurge-for-Mac-.*-x86_64-unsigned\.pkg$
+
 cask "opensurge" do
   arch arm: "arm64", intel: "x86_64"
 

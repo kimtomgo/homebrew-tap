@@ -1,3 +1,7 @@
+# tap-update: github-release lyswhut/lx-music-desktop
+# tap-version-regex: ^v?(.+)$
+# tap-assets: arm=^lx-music-desktop-.*-arm64\.dmg$|intel=^lx-music-desktop-.*-x64\.dmg$
+
 cask "lx-music" do
   arch arm: "arm64", intel: "x64"
 
