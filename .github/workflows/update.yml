@@ -156,3 +156,4 @@ jobs:
           echo "### Package update failures" >> "$GITHUB_STEP_SUMMARY"
           echo "$FAILED" >> "$GITHUB_STEP_SUMMARY"
           exit 1
+# Branch-only validation is enabled for hardening/updater-safety.
