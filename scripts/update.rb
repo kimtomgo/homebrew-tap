@@ -514,7 +514,7 @@ if $PROGRAM_NAME == __FILE__
           upstream_repo: rule(after, "update"),
           upstream_tag: (new_url.to_s[%r{/releases/download/([^/]+)/}, 1])
         }
-        File.write(File.join(token_dir, "#{token}.json"), JSON.pretty_generate(manifest) + "\\n")
+        File.write(File.join(token_dir, "#{token}.json"), JSON.pretty_generate(manifest) + "\n")
         changed << path
         changed << File.join(ROOT, ".github", "update-manifests", "#{token}.json")
         changed_details << commit_detail(path)
