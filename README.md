@@ -94,3 +94,21 @@ GPLv3 is a strong copyleft license: when you distribute covered modified version
 - Source: [kimtomgo/homebrew-tap](https://github.com/kimtomgo/homebrew-tap)
 - Automation: [GitHub Actions](https://github.com/kimtomgo/homebrew-tap/actions)
 - Issues and package requests: [GitHub Issues](https://github.com/kimtomgo/homebrew-tap/issues)
+
+## Security checks
+
+The repository runs an independent security workflow on pushes and pull requests to `main`, with a daily full-history scan and a manual trigger.
+
+- **Gitleaks**: GitHub Actions resolves the latest stable release at the start of every run, downloads the matching Linux binary, and verifies it against the SHA-256 checksum published with that release; no CLI version is pinned in the workflow. The local pre-commit hook uses a pinned upstream hook revision for reproducibility (currently v8.30.1, also the latest stable release at the time of writing). Update it with `pre-commit autoupdate` when a newer release is available. A finding in GitHub Actions fails the secret-scanning job; rotate exposed credentials and assess whether the affected history also needs remediation.
+- **Privacy audit** reviews commit author/committer email domains and tracked text files for likely personal filesystem paths, email addresses, and public IPv4 literals. It is advisory to avoid blocking legitimate package metadata and test fixtures; matched values are not printed.
+- **Local pre-commit** can block staged secret leaks before commit:
+
+  ```bash
+  brew install pre-commit
+  pre-commit install
+  ```
+
+  The local hook remains pinned to Gitleaks v8.30.1 in `.pre-commit-config.yaml`; this is independent of the GitHub Actions workflow. Run `pre-commit autoupdate` to refresh pinned hook revisions, then `pre-commit run --all-files` to check the current tree.
+
+The security workflow is separate from the package updater and does not change release automation.
+
