@@ -83,21 +83,19 @@
   },
   "opensurge": {
     "token": "opensurge",
-    "updated_at": "2026-12-20T05:08:58+08:00",
-    "old_version": "0.3.4-rc.1",
-    "new_version": "0.3.4",
+    "updated_at": "2026-12-22T11:22:08+08:00",
+    "old_version": "0.3.4",
+    "new_version": "0.3.5-rc.1",
     "old_build": null,
     "new_build": null,
     "old_sha256": [
-      "add3c2c81f730ff005a89eaabacc43dc006d1bd6bdb5b9dfc8211400e6b7fa76",
-      "0b3d57eb86aaaa198e042d48ff3fa06d6a2b8183c317acb229d05b29de744d50"
+      "d5c16de4c0166064030c887aa36fcf8d844b0afc742aacde215c3627fac749c7"
     ],
     "new_sha256": [
-      "d5c16de4c0166064030c887aa36fcf8d844b0afc742aacde215c3627fac749c7",
-      "c7076440baf2a3ced6b77e1096d80fdfd5f687d1a5031b88774acfb023eeb951"
+      "44d0476dd815c363a21049345045efeba432dae7eb5f9f84905bc6f40dd84611"
     ],
     "upstream_repo": "YTwsy/OpenSurge-for-Mac",
-    "upstream_tag": "v0.3.4"
+    "upstream_tag": "v0.3.5-rc.1"
   },
   "reza": {
     "token": "reza",
