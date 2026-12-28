@@ -83,36 +83,34 @@
   },
   "opensurge": {
     "token": "opensurge",
-    "updated_at": "2026-12-25T10:38:11+08:00",
-    "old_version": "0.3.5-rc.2",
-    "new_version": "0.3.5",
+    "updated_at": "2026-12-28T10:11:47+08:00",
+    "old_version": "0.3.5",
+    "new_version": "0.3.6",
     "old_build": null,
     "new_build": null,
     "old_sha256": [
-      "c68e662223320258c0862e74031442585a00ce0a7a30df3f15a4a51446c7a30d"
-    ],
-    "new_sha256": [
       "36c88644023923f3464236e4044fd6efa08ba90d9848efc05f989ef59c0b3bb4"
     ],
+    "new_sha256": [
+      "1dd2426f9d71a9bf917468f984b89f7c5d8a5997f879ada18490fdefa3deb308"
+    ],
     "upstream_repo": "YTwsy/OpenSurge-for-Mac",
-    "upstream_tag": "v0.3.5"
+    "upstream_tag": "v0.3.6"
   },
   "reza": {
     "token": "reza",
-    "updated_at": "2026-12-20T05:08:58+08:00",
-    "old_version": "13.5.0-283728",
-    "new_version": "13.5.0-283729",
-    "old_build": "283728",
-    "new_build": "283729",
+    "updated_at": "2026-12-28T10:11:48+08:00",
+    "old_version": "13.5.0-283729",
+    "new_version": "13.5.0-283730",
+    "old_build": null,
+    "new_build": null,
     "old_sha256": [
-      "ab0cc0c80f07a1a4a0e4a28262b50120b6daaeb4f2ab740d98e8b950c7e813b1",
-      "8cce5b3a9431f5e7268129d3586fd81a12187e55e6370138f68f5d45ca74c5ee"
+      "3b335f675086fffd5a204788d28dd2e481d739d7c37e2d81acc0585b8180ed7e"
     ],
     "new_sha256": [
-      "3b335f675086fffd5a204788d28dd2e481d739d7c37e2d81acc0585b8180ed7e",
-      "190de87b453f297ab45ddc1fa77e4035ed1df62fb1b4d89c15710eeacc6bb7e9"
+      "872a305d4afacbe0ba5a983d5d09d4e84d41f672793ca9c62b754904ec8cc751"
     ],
     "upstream_repo": "RegramDev/Regram-macos",
-    "upstream_tag": "v13.5.0-283729"
+    "upstream_tag": "v13.5.0-283730"
   }
 }
