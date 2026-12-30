@@ -99,18 +99,18 @@
   },
   "reza": {
     "token": "reza",
-    "updated_at": "2026-12-28T10:11:48+08:00",
-    "old_version": "13.5.0-283729",
-    "new_version": "13.5.0-283730",
+    "updated_at": "2026-12-30T10:45:07+08:00",
+    "old_version": "13.5.0-283730",
+    "new_version": "13.5.0-283731",
     "old_build": null,
     "new_build": null,
     "old_sha256": [
-      "3b335f675086fffd5a204788d28dd2e481d739d7c37e2d81acc0585b8180ed7e"
-    ],
-    "new_sha256": [
       "872a305d4afacbe0ba5a983d5d09d4e84d41f672793ca9c62b754904ec8cc751"
     ],
+    "new_sha256": [
+      "2c717ed3f3caf850de47ca7847ccdc75dd14b976987c52fdc2979c2e58f8bbb9"
+    ],
     "upstream_repo": "RegramDev/Regram-macos",
-    "upstream_tag": "v13.5.0-283730"
+    "upstream_tag": "v13.5.0-283731"
   }
 }

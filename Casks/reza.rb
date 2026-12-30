@@ -7,16 +7,16 @@
 # SHA-256 source: GitHub Release API assets[].digest
 
 cask "reza" do
-  version "13.5.0-283730"
-  sha256 arm:   "872a305d4afacbe0ba5a983d5d09d4e84d41f672793ca9c62b754904ec8cc751",
-         intel: "e72fd4d061d9357781a5a708dc03e025161cace8745c97f2267d1bd8e0f6918b"
+  version "13.5.0-283731"
+  sha256 arm:   "2c717ed3f3caf850de47ca7847ccdc75dd14b976987c52fdc2979c2e58f8bbb9",
+         intel: "48f43ad816cbb7c380d0b378cb8c6f0993dbde5c3982ec6c2d0f2578528f4e79"
 
   on_arm do
-    url "https://github.com/RegramDev/Regram-macos/releases/download/v13.5.0-283730/Reza-13.5.0-283730-arm64.dmg"
+    url "https://github.com/RegramDev/Regram-macos/releases/download/v13.5.0-283731/Reza-13.5.0-283731-arm64.dmg"
   end
 
   on_intel do
-    url "https://github.com/RegramDev/Regram-macos/releases/download/v13.5.0-283730/Reza-13.5.0-283730-x86_64.dmg"
+    url "https://github.com/RegramDev/Regram-macos/releases/download/v13.5.0-283731/Reza-13.5.0-283731-x86_64.dmg"
   end
 
   name "Reza"
