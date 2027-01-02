@@ -7,8 +7,8 @@
 # SHA-256 source: GitHub Release API assets[].digest
 
 cask "nagram-qt" do
-  version "7.5.2.3-beta"
-  sha256 "4240930b5a3ed02e63b06905b04e9ad5793ba58aeb58867fcc44ae4a9c724729"
+  version "7.6.0.1-beta"
+  sha256 "90ad55eabcd03d1d4ce27adcc9d567c6074a25e3616f3197549f4921cd4ba9f9"
 
   url "https://github.com/NextAlone/Nagram-Qt/releases/download/v#{version}/Nagram-#{version}-macos.dmg"
   name "Nagram Desktop"

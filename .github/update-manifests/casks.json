@@ -1,19 +1,19 @@
 {
   "nagram-qt": {
     "token": "nagram-qt",
-    "updated_at": "2026-12-20T04:50:36+08:00",
-    "old_version": "7.5.1.1-beta",
-    "new_version": "7.5.2.3-beta",
+    "updated_at": "2027-01-02T10:43:08+08:00",
+    "old_version": "7.5.2.3-beta",
+    "new_version": "7.6.0.1-beta",
     "old_build": null,
     "new_build": null,
     "old_sha256": [
-      "1e2f70f9ee958d0303a1c88e36acd37c224657e36c6cd27fef9315aec161e74c"
-    ],
-    "new_sha256": [
       "4240930b5a3ed02e63b06905b04e9ad5793ba58aeb58867fcc44ae4a9c724729"
     ],
+    "new_sha256": [
+      "90ad55eabcd03d1d4ce27adcc9d567c6074a25e3616f3197549f4921cd4ba9f9"
+    ],
     "upstream_repo": "NextAlone/Nagram-Qt",
-    "upstream_tag": "v7.5.2.3-beta"
+    "upstream_tag": "v7.6.0.1-beta"
   },
   "loon": {
     "token": "loon",
@@ -33,21 +33,19 @@
   },
   "lx-music": {
     "token": "lx-music",
-    "updated_at": "2026-12-20T05:08:58+08:00",
-    "old_version": "2.12.6",
-    "new_version": "2.12.7",
+    "updated_at": "2027-01-02T10:43:07+08:00",
+    "old_version": "2.12.7",
+    "new_version": "2.12.8",
     "old_build": null,
     "new_build": null,
     "old_sha256": [
-      "658c1fb0b503e94ceb8a610420164ae5274665f9b3573a4d4e3165d9a35ad14f",
-      "79b48917acb0f643bef37d4a6ca4f38a6e354e5123aea4645e62b94459edf46c"
+      "410fd4abd3a2f8fbabfe1dc31ca802b53fca50b65d4e78ce9ca4cbe6b04dad3d"
     ],
     "new_sha256": [
-      "410fd4abd3a2f8fbabfe1dc31ca802b53fca50b65d4e78ce9ca4cbe6b04dad3d",
-      "9ce41421b72481a86262cb50b3aefbd4353078f4a0f36956ee86754c92d819c7"
+      "a4b131a9c26cb24ae05cff02fa69b2134debb7281560c3c96414b6385802915d"
     ],
     "upstream_repo": "lyswhut/lx-music-desktop",
-    "upstream_tag": "v2.12.7"
+    "upstream_tag": "v2.12.8"
   },
   "maccheck": {
     "token": "maccheck",

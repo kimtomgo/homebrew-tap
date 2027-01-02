@@ -9,9 +9,9 @@
 class NagramQt < Formula
   desc "Unofficial Telegram Desktop client"
   homepage "https://github.com/NextAlone/Nagram-Qt"
-  url "https://github.com/NextAlone/Nagram-Qt/releases/download/v7.5.2.3-beta/Nagram-7.5.2.3-beta-linux-x86_64.tar.xz"
-  version "7.5.2.3-beta"
-  sha256 "0f7b1f4822cc697da2e845a1f2b8f9b40dcacc3eaeed3bb117aba43d50b1cf5f"
+  url "https://github.com/NextAlone/Nagram-Qt/releases/download/v7.6.0.1-beta/Nagram-7.6.0.1-beta-linux-x86_64.tar.xz"
+  version "7.6.0.1-beta"
+  sha256 "159b5d411dcb119de9ddd9a37849aa441c7383a61e593a90c501070f2eb9d380"
   license "GPL-3.0-only"
 
   depends_on :linux
